@@ -288,7 +288,7 @@ ns_ui <- function() {
       layout_columns(col_widths = breakpoints(sm = c(12, 12), xl = c(7, 5)),
         div(tableOutput("ns_w_tab"), uiOutput("ns_w_note")),
         div(plotOutput("ns_w_plot", height = 330, fill = FALSE),
-            helpText("Reduction at the listener distance entered, by wall height. Low-frequency hum (63 Hz) is cut much less than the mid-frequency sound that dominates the dB(A) figure. No single wall gives more than about 20 dB.")))),
+            helpText("Reduction at the listener distance entered, by wall height. Low-frequency hum (63 Hz) is cut much less than the dB(A) figure, which is dominated by mid and high frequencies. No single wall gives more than about 20 dB.")))),
     card(card_header("How this is calculated"), div(style = "max-width: 900px", class = "small",
       p(strong("1. How loud each source is (sound power, L"), tags$sub("W"), strong(").")),
       p("Makers publish the sound pressure level 7 m from a generator set at full load. For a 2,500 kW set the page offers 74 dB(A) with a Level 2 sound-attenuated enclosure and 79 with a Level 1 enclosure (Caterpillar 3516C data sheets), and 97.5 for a set with no enclosure (MTU 20V4000, exhaust noise excluded). That level is turned into sound power, assuming sound spreads over a hemisphere above hard ground, and scaled to the engine's rating:"),
@@ -310,7 +310,7 @@ ns_ui <- function() {
       p(f("The wall calculation is the single-barrier method of ISO 9613-2. Sound that used to travel straight from the source to the listener (distance d) must now go up to the top of the wall and down again (a + b). The extra distance is z = a + b &minus; d. The reduction is")),
       p(style = "margin-left: 1.5rem", f("D<sub>z</sub> = 10 log<sub>10</sub>(3 + 20 z K / &lambda;), limited to 20 dB")),
       p(f("where &lambda; is the wavelength (speed of sound 343 m/s divided by frequency: 0.69 m at 500 Hz, 1.4 m at 250 Hz, 5.4 m at 63 Hz) and K, slightly below 1 at long range, allows for wind bending sound back down over the wall. With z = 0, a wall that only just blocks the view, the reduction is about 5 dB. An extra path of half a metre gives 13 dB at 500 Hz and 7 dB at 63 Hz. If the listener can see over the wall, z counts as negative and the reduction falls quickly to nothing. A wall also removes the ground's own absorption, so the gain used is D<sub>z</sub> &minus; A<sub>gr</sub>, never below zero.")),
-      p(f("The page applies this at one representative frequency for each source, 500 Hz for engines and 250 Hz for cooling, the same ones used for absorption by air. A full study would do it in each octave band of the equipment's measured spectrum.")),
+      p(f("Because the reduction depends on wavelength, the page works it out separately in eight octave bands (63 Hz to 8 kHz), weights the bands by how much of the equipment's A-weighted sound each carries, and adds them up again. The band shares come from published maker's data: Cummins sound data sheets for diesel sets (an enclosed 500 kW set for the two enclosure levels, an open 2,000 kW set for no enclosure) and Trane air-cooled chiller sound data (standard and low-noise options). They stand for the type of equipment, not the exact model; a measured spectrum for the real units would be better. High frequencies are also absorbed by air on the way, so far from a site what is left is lower-pitched and a wall does less.")),
       p(f("<b>Thickness.</b> Sound also passes through the wall. For a solid panel with no gaps, the loss through it rises with its weight: TL = 20 log<sub>10</sub>(m f) &minus; 47 dB, where m is the weight per square metre (kg/m&sup2;) and f the frequency. The page asks for the weight at which sound through the wall is 10 dB below sound over it, and never less than the 10 kg/m&sup2; that ISO 9613-2 requires. Beyond that weight, more thickness changes nothing; more height does. Gaps under or between panels undo a wall quickly, and the wall must be long enough that sound does not simply go round the ends: a common highway rule (FHWA) is to extend it past the last source by four times the distance between wall and listener, or to wrap it round the equipment.")),
       p(strong("5. What this leaves out.")),
       tags$ul(
@@ -1014,13 +1014,13 @@ server <- function(input, output, session) {
     s <- data.frame(source = c(sprintf("Generator test (%d engine%s)", once, if (once == 1) "" else "s"), sprintf("Outage: all %s engines", fmt(n)), "Cooling equipment"),
                     lw = c(if (gen) lw1 + 10 * log10(once) else NA, if (gen) lw1 + 10 * log10(n) else NA, if (heat > 0) lwmw + 10 * log10(heat) else NA),
                     hs = c(nz(input$ns_hg, 3), nz(input$ns_hg, 3), nz(input$ns_hc, 15)), alpha = unname(NOISE_ALPHA[c("gen", "gen", "cool")]))
-    list(s = s, bar = bar, hr = nz(input$ns_hr, 1.5), lp7 = lp7, lwmw = lwmw, lw1 = lw1, n = n, kw = kw, heat = heat, once = once,
+    list(s = s, bar = bar, spec = list(noise_spec("gen", enc), noise_spec("gen", enc), noise_spec("cool", chl)), hr = nz(input$ns_hr, 1.5), lp7 = lp7, lwmw = lwmw, lw1 = lw1, n = n, kw = kw, heat = heat, once = once,
          t = sort(c(nz(input$ns_t1, 55), nz(input$ns_t2, 45)), decreasing = TRUE), lat = nz(input$ns_lat, 39.0438), lon = nz(input$ns_lon, -77.4874))
   })
   ns_wall <- reactive(list(on = isTRUE(input$ns_w_on), H = max(nz(input$ns_w_h, 0), 0), dw = c(rep(max(nz(input$ns_w_dg, 15), 1), 2), max(nz(input$ns_w_dc, 30), 1)),
-                           f = unname(NOISE_FREQ[c("gen", "gen", "cool")]), d = max(nz(input$ns_w_d, 300), 10)))
+                           d = max(nz(input$ns_w_d, 300), 10)))
   ns_level <- function(x, i, d, wall = ns_wall()) if (i == 4) 10 * log10(rowSums(cbind(10^(ns_level(x, 2, d, wall) / 10), 10^(ns_level(x, 3, d, wall) / 10)), na.rm = TRUE)) else
-    noise_lp(x$s$lw[i], d, x$s$hs[i], x$s$alpha[i], x$hr) - x$bar - (if (wall$on) noise_abar(d, x$s$hs[i], x$hr, wall$dw[i], wall$H, wall$f[i]) else 0)
+    noise_lp(x$s$lw[i], d, x$s$hs[i], x$s$alpha[i], x$hr) - x$bar - (if (wall$on) noise_abar_a(d, x$s$hs[i], x$hr, wall$dw[i], wall$H, x$spec[[i]]) else 0)
   NS_GRID <- 10^seq(0, log10(20000), length.out = 800)
   ns_reach <- function(x, i, level) {                         # farthest distance at which the level is still reached
     L <- ns_level(x, i, NS_GRID); if (!any(is.finite(L))) return(NA_real_)
@@ -1068,14 +1068,13 @@ server <- function(input, output, session) {
     p |> fitBounds(x$lon - dx, x$lat - dy, x$lon + dx, x$lat + dy)
   })
   ns_wres <- reactive({
-    x <- ns(); w <- ns_wall(); d <- w$d; off <- modifyList(w, list(on = FALSE)); on <- modifyList(w, list(on = TRUE))
-    need <- function(hs, dw, f, target) { H <- seq(0.25, 40, 0.25); a <- noise_abar(d, hs, x$hr, dw, H, f); k <- which(a >= target); if (length(k)) H[k[1]] else NA }
-    rows <- list(list("Generators (500 Hz)", 2, x$s$hs[2], w$dw[2], NOISE_FREQ[["gen"]]), list("Cooling (250 Hz)", 3, x$s$hs[3], w$dw[3], NOISE_FREQ[["cool"]]),
-                 list("Low-frequency hum from engines (63 Hz)", NA, x$s$hs[2], w$dw[2], NOISE_FREQ[["hum"]]))
-    do.call(rbind, lapply(rows, function(r) { sees <- w$H < r[[3]] + (x$hr - r[[3]]) * r[[4]] / d; dz <- noise_barrier(d, r[[3]], x$hr, r[[4]], w$H, r[[5]])
-      data.frame(what = r[[1]], sees = sees, cut = noise_abar(d, r[[3]], x$hr, r[[4]], w$H, r[[5]]), dz = dz,
+    x <- ns(); w <- ns_wall(); d <- w$d; off <- modifyList(w, list(on = FALSE)); on <- modifyList(w, list(on = TRUE)); HH <- seq(0.25, 40, 0.25)
+    cut <- function(r, H) if (is.na(r[[2]])) noise_abar(d, r[[3]], x$hr, r[[4]], H, NOISE_FREQ[["hum"]]) else noise_abar_a(d, r[[3]], x$hr, r[[4]], H, x$spec[[r[[2]]]])
+    need <- function(r, target) { k <- which(cut(r, HH) >= target); if (length(k)) HH[k[1]] else NA }
+    rows <- list(list("Generators, dB(A)", 2, x$s$hs[2], w$dw[2]), list("Cooling, dB(A)", 3, x$s$hs[3], w$dw[3]), list("Low-frequency hum from engines (63 Hz band)", NA, x$s$hs[2], w$dw[2]))
+    do.call(rbind, lapply(rows, function(r) data.frame(what = r[[1]], sees = w$H < r[[3]] + (x$hr - r[[3]]) * r[[4]] / d, cut = cut(r, w$H),
                  before = if (is.na(r[[2]])) NA else ns_level(x, r[[2]], d, off), after = if (is.na(r[[2]])) NA else ns_level(x, r[[2]], d, on),
-                 h5 = need(r[[3]], r[[4]], r[[5]], 5), h10 = need(r[[3]], r[[4]], r[[5]], 10), h15 = need(r[[3]], r[[4]], r[[5]], 15), m = noise_wall_density(dz, r[[5]]), hs = r[[3]], dw = r[[4]], f = r[[5]]) }))
+                 h5 = need(r, 5), h10 = need(r, 10), h15 = need(r, 15), m = noise_wall_density_bands(d, r[[3]], x$hr, r[[4]], w$H), hs = r[[3]], dw = r[[4]], src = if (is.na(r[[2]])) 0 else r[[2]])))
   })
   output$ns_w_tab <- renderTable({
     r <- ns_wres(); w <- ns_wall(); hh <- function(v) ifelse(is.na(v), "over 40 m", sprintf("%g m", v)); lv <- function(v) ifelse(is.finite(v), sprintf("%.0f", v), "-")
@@ -1084,18 +1083,18 @@ server <- function(input, output, session) {
     names(out)[4:5] <- c(sprintf("dB(A) at %s m, no wall", fmt(w$d)), "With the wall"); out
   }, striped = TRUE, spacing = "s", align = "llrrrrrr")
   output$ns_w_note <- renderUI({
-    r <- ns_wres(); w <- ns_wall(); m <- max(r$m[1:2]); mh <- max(r$m)
-    th <- function(mm) paste(sprintf("%s %s mm", sub(" \\(.*", "", names(WALL_MATERIAL)), fmt(pmax(ceiling(mm / WALL_MATERIAL * 1000), 1))), collapse = ", ")
+    r <- ns_wres(); w <- ns_wall(); m <- max(r$m)
+    th <- paste(sprintf("%s %s mm", sub(" \\(.*", "", names(WALL_MATERIAL)), fmt(pmax(ceiling(m / WALL_MATERIAL * 1000), 1))), collapse = ", ")
     helpText(sprintf("Generator levels are for every engine running. The same wall is %g m from the engines (at %g m high) and %g m from the cooling equipment (at %g m high): a ground-level wall does little for rooftop equipment unless it is taller than the roof or stands on it.",
                      w$dw[1], r$hs[1], w$dw[3], r$hs[2]),
-             sprintf("Thickness: for this wall to be limited by sound going over it and not through it, it needs about %s kg/m2 with no gaps (%s). To hold that for the 63 Hz hum as well, about %s kg/m2 (%s). Thicker than that adds nothing; structure and wind loading, not acoustics, usually set the real thickness.",
-                     fmt(signif(m, 2)), th(m), fmt(signif(mh, 2)), th(mh)),
+             "The dB(A) rows apply the wall in each of eight octave bands of a published spectrum for that kind of equipment and add the bands up again; the last row is the 63 Hz band alone, which is what carries as a hum.",
+             sprintf("Thickness: for this wall to be limited by sound going over it and not through it in every band, it needs about %s kg/m2 with no gaps (%s). Thicker than that adds nothing; structure and wind loading, not acoustics, usually set the real thickness.", fmt(signif(m, 2)), th),
              "Heights are the lowest wall, at the distances entered, that gives that reduction at the listener distance. A reduction of 5 dB is clearly noticeable, 10 dB sounds about half as loud.")
   })
   output$ns_w_plot <- renderPlot({
     x <- ns(); w <- ns_wall(); r <- ns_wres(); H <- seq(0, 25, 0.25); col <- c("#b2182b", "#2166ac", "#7a7a7a")
     par(mar = c(4.2, 4.4, 1, 1)); plot(NA, xlim = c(0, 25), ylim = c(0, 21), xlab = "Wall height (m)", ylab = sprintf("Reduction at %s m (dB)", fmt(w$d)), las = 1); grid(col = "grey90", lty = 1)
-    for (i in 1:3) lines(H, noise_abar(w$d, r$hs[i], x$hr, r$dw[i], H, r$f[i]), col = col[i], lwd = 2.5, lty = if (i == 3) 2 else 1)
+    for (i in 1:3) lines(H, if (r$src[i] == 0) noise_abar(w$d, r$hs[i], x$hr, r$dw[i], H, NOISE_FREQ[["hum"]]) else noise_abar_a(w$d, r$hs[i], x$hr, r$dw[i], H, x$spec[[r$src[i]]]), col = col[i], lwd = 2.5, lty = if (i == 3) 2 else 1)
     abline(v = w$H, lty = 3); legend("topleft", r$what, col = col, lwd = 2.5, lty = c(1, 1, 2), bty = "n", cex = 0.9)
   }, res = 96)
   output$ns_worked <- renderUI({

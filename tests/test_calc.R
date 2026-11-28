@@ -196,3 +196,15 @@ test_that("noise wall: nothing below the line of sight, Maekawa's value at the e
   expect_equal(noise_abar(300, 3, 1.5, 15, 1, 500), 0); expect_equal(noise_wall_density(0, 500), 10)
   expect_equal(20 * log10(noise_wall_density(15, 250) * 250) - 47, 25)
 })
+
+test_that("noise wall in octave bands: spectra add up to the published totals, and the dB(A) cut lies between the band extremes", {
+  tot <- function(x) 10 * log10(sum(10^(x / 10)))
+  expect_equal(tot(NOISE_SPEC$gen$quiet), 104, tolerance = 0.6); expect_equal(tot(NOISE_SPEC$gen$central), 116, tolerance = 0.6)
+  expect_equal(tot(NOISE_SPEC$gen$loud), 128.3, tolerance = 0.6); expect_equal(tot(NOISE_SPEC$cool$loud), 104, tolerance = 0.6); expect_equal(tot(NOISE_SPEC$cool$central), 100, tolerance = 0.6)
+  a <- noise_abar_a(300, 3, 1.5, 15, 8, NOISE_SPEC$gen$central); b <- noise_abar(300, 3, 1.5, 15, 8, NOISE_BANDS)
+  expect_true(a > min(b) && a < max(b)); expect_equal(noise_abar_a(300, 3, 1.5, 15, 1, NOISE_SPEC$gen$central), 0)
+  flat <- c(0, -200, -200, -200, -200, -200, -200, -200)                        # all the sound in the 63 Hz band
+  expect_equal(noise_abar_a(300, 3, 1.5, 15, 8, flat), noise_abar(300, 3, 1.5, 15, 8, 63), tolerance = 1e-6)
+  expect_true(all(diff(noise_abar_a(300, 3, 1.5, 15, c(4, 8, 12), NOISE_SPEC$gen$quiet)) > 0))
+  expect_gte(noise_wall_density_bands(300, 3, 1.5, 15, 8), 10)
+})

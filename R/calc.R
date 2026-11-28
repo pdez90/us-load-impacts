@@ -303,6 +303,35 @@ noise_abar <- function(d, hs, hr, dw, H, freq) pmax(0, noise_barrier(d, hs, hr, 
 #' (field-incidence mass law, TL = 20 log10(m f) - 47), never less than ISO 9613-2's 10 kg/m2.
 noise_wall_density <- function(dz, freq) pmax(10, 10^((dz + 10 + 47) / 20) / freq)
 NOISE_FREQ <- c(gen = 500, cool = 250, hum = 63)        # representative frequencies, Hz (as for air absorption); 63 Hz for low-frequency hum
+# Octave bands for the wall calculation. A-weighting and air absorption (dB/km at 10 C, 70% RH) from ISO 9613-2, Table 2.
+NOISE_BANDS <- c(63, 125, 250, 500, 1000, 2000, 4000, 8000)
+NOISE_AWT <- c(-26.2, -16.1, -8.6, -3.2, 0, 1.2, 1.0, -1.1)
+NOISE_ALPHA_BAND <- c(0.1, 0.4, 1.0, 1.9, 3.7, 9.7, 32.8, 117)
+# Published A-weighted octave-band sound power, used only for the SHAPE of each spectrum (the total stays as entered).
+# Generators: Cummins sound data sheets, full load. Enclosed: 500DFEK (500 kW; MSP-177), the largest set found with
+# enclosed octave-band data; "quiet site II" second stage stands for a Level 2 enclosure and first stage for Level 1.
+# Open: 2000DQKAB (2,000 kW; MSP-1042), unhoused, exhaust excluded. Chillers: Trane air-cooled Series R sound data
+# (appendix RLC-PRB009-EN, largest unit, standard and low-noise options; published unweighted, A-weighted here).
+NOISE_SPEC <- list(
+  gen = list(quiet   = c(84, 93, 93, 96, 98, 99, 96, 89),
+             central = c(101, 108, 105, 108, 111, 109, 106, 99),
+             loud    = c(90.6, 106.7, 118.9, 123.4, 121.3, 117.8, 118.7, 120.4)),
+  cool = list(quiet   = c(101, 94, 94, 100.5, 95, 89, 83.5, 75) + NOISE_AWT,
+              central = c(101, 94, 94, 100.5, 95, 89, 83.5, 75) + NOISE_AWT,
+              loud    = c(101, 94.5, 97, 102.5, 100, 95, 86, 79.5) + NOISE_AWT))
+noise_spec <- function(kind, case) { s <- NOISE_SPEC[[kind]]; if (case %in% names(s)) s[[case]] else s$central }
+#' Reduction in the A-weighted level from a wall, with the barrier applied in each octave band (ISO 9613-2) to a source
+#' spectrum `spec` (A-weighted band levels; only their differences matter). The spectrum at the listener allows for air
+#' absorption, which removes high frequencies with distance and so lowers what a wall can do far away.
+noise_abar_a <- function(d, hs, hr, dw, H, spec) {
+  n <- max(length(d), length(H)); d <- rep_len(d, n); H <- rep_len(H, n)
+  w <- sapply(seq_along(NOISE_BANDS), function(i) 10^((spec[i] - NOISE_ALPHA_BAND[i] * d / 1000) / 10))
+  a <- sapply(seq_along(NOISE_BANDS), function(i) noise_abar(d, hs, hr, dw, H, NOISE_BANDS[i]))
+  w <- matrix(w, nrow = n); a <- matrix(a, nrow = n)
+  pmax(0, -10 * log10(rowSums(w * 10^(-a / 10)) / rowSums(w)))
+}
+#' Heaviest requirement over the bands: weight per m2 so that sound through the wall is 10 dB below sound over it in every band.
+noise_wall_density_bands <- function(d, hs, hr, dw, H) max(noise_wall_density(noise_barrier(d, hs, hr, dw, H, NOISE_BANDS), NOISE_BANDS))
 WALL_MATERIAL <- c("Concrete (2,300 kg/m3)" = 2300, "Timber (600 kg/m3)" = 600, "Steel sheet (7,850 kg/m3)" = 7850)
 noise_lp <- function(lw, d, hs, alpha, hr = NOISE_H[["rec"]]) {                            # A-weighted level at d metres
   d <- pmax(d, 1)
