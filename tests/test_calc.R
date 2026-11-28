@@ -184,3 +184,15 @@ test_that("noise: listener height is passed through, and people within a radius 
   i <- which.max(app$cells$pop); p1 <- noise_people(app, app$cells$clng[i], app$cells$clat[i], 500); p2 <- noise_people(app, app$cells$clng[i], app$cells$clat[i], 2000)
   expect_true(p1 > 0 && p2 > p1); expect_equal(noise_people(app, app$cells$clng[i], app$cells$clat[i], 0), 0)
 })
+
+test_that("noise wall: nothing below the line of sight, Maekawa's value at the edge, more with height, capped at 20 dB", {
+  expect_equal(noise_barrier(300, 3, 1.5, 15, 1, 500), 0)                       # listener sees well over a 1 m wall
+  h_edge <- 3 + (1.5 - 3) * 15 / 300                                             # wall top on the line of sight: z = 0
+  expect_equal(noise_barrier(300, 3, 1.5, 15, h_edge, 500), 10 * log10(3), tolerance = 0.05)
+  a <- sqrt(15^2 + 5^2); b <- sqrt(285^2 + 6.5^2); z <- a + b - sqrt(300^2 + 1.5^2)
+  expect_equal(noise_barrier(300, 3, 1.5, 15, 8, 500), 10 * log10(3 + 20 * z * 500 / 343 * exp(-sqrt(a * b * sqrt(300^2 + 1.5^2) / (2 * z)) / 2000)), tolerance = 1e-6)
+  d <- noise_barrier(300, 3, 1.5, 15, c(4, 8, 12, 60), 500); expect_true(all(diff(d) >= 0)); expect_equal(d[4], 20)
+  expect_lt(noise_barrier(300, 3, 1.5, 15, 8, 63), noise_barrier(300, 3, 1.5, 15, 8, 500))
+  expect_equal(noise_abar(300, 3, 1.5, 15, 1, 500), 0); expect_equal(noise_wall_density(0, 500), 10)
+  expect_equal(20 * log10(noise_wall_density(15, 250) * 250) - 47, 25)
+})

@@ -285,10 +285,29 @@ NOISE_REF_KW <- 2500
 NOISE_H <- c(gen = 3, cool = 15, rec = 1.5)              # source and receiver heights, m
 NOISE_ALPHA <- c(gen = 1.9e-3, cool = 1.0e-3)            # air absorption, dB/m (500 Hz and 250 Hz, 10 C, 70% RH)
 noise_lw_gen <- function(kw, lp7) lp7 + 20 * log10(7) + 8 + 10 * log10(kw / NOISE_REF_KW)   # sound power from the 7 m level
+noise_agr <- function(d, hs, hr = NOISE_H[["rec"]]) pmax(0, 4.8 - (2 * (hs + hr) / 2 / pmax(d, 1)) * (17 + 300 / pmax(d, 1)))   # ground attenuation, dB
+#' Screening by a wall (ISO 9613-2, section 7.4, diffraction over the top edge of one thin barrier).
+#' d: source to listener (m, horizontal); dw: source to wall; H: wall height; freq: Hz. Returns D_z in dB (0 to 20).
+#' z is the extra distance sound travels over the top. A wall below the line of sight has z < 0 and gives little or nothing.
+noise_barrier <- function(d, hs, hr, dw, H, freq, c0 = 343) {
+  d <- pmax(d, 1); ok <- d > dw & dw > 0 & H > 0
+  a <- sqrt(dw^2 + (H - hs)^2); b <- sqrt(pmax(d - dw, 0)^2 + (H - hr)^2); direct <- sqrt(d^2 + (hs - hr)^2)
+  z <- a + b - direct; z <- ifelse(H < hs + (hr - hs) * dw / d, -z, z)                      # negative when the listener can see over the wall
+  kmet <- ifelse(z > 0, exp(-(1 / 2000) * sqrt(a * b * direct / (2 * pmax(z, 1e-9)))), 1)   # downwind bending of sound over the top
+  arg <- 3 + 20 * z * freq / c0 * kmet
+  ifelse(ok & arg > 1, pmin(10 * log10(pmax(arg, 1)), 20), 0)
+}
+#' What the wall adds to the level calculation: ISO 9613-2 replaces ground attenuation with the wall when the wall is stronger.
+noise_abar <- function(d, hs, hr, dw, H, freq) pmax(0, noise_barrier(d, hs, hr, dw, H, freq) - noise_agr(d, hs, hr))
+#' Surface density (kg/m2) a wall needs so that sound passing through it is 10 dB below sound passing over it
+#' (field-incidence mass law, TL = 20 log10(m f) - 47), never less than ISO 9613-2's 10 kg/m2.
+noise_wall_density <- function(dz, freq) pmax(10, 10^((dz + 10 + 47) / 20) / freq)
+NOISE_FREQ <- c(gen = 500, cool = 250, hum = 63)        # representative frequencies, Hz (as for air absorption); 63 Hz for low-frequency hum
+WALL_MATERIAL <- c("Concrete (2,300 kg/m3)" = 2300, "Timber (600 kg/m3)" = 600, "Steel sheet (7,850 kg/m3)" = 7850)
 noise_lp <- function(lw, d, hs, alpha, hr = NOISE_H[["rec"]]) {                            # A-weighted level at d metres
   d <- pmax(d, 1)
   adiv <- 20 * log10(d) + 11
-  agr <- pmax(0, 4.8 - (2 * (hs + hr) / 2 / d) * (17 + 300 / d))
+  agr <- noise_agr(d, hs, hr)
   dom <- 10 * log10(1 + (d^2 + (hs - hr)^2) / (d^2 + (hs + hr)^2))
   lw + dom - adiv - alpha * d - agr
 }
