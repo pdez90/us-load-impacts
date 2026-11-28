@@ -176,3 +176,11 @@ test_that("Orellano slope and the 2012 chemistry factors are as documented", {
   expect_gt(CRF$orellano$beta, CRF$krewski$beta); expect_lt(CRF$orellano$beta, CRF$lepeule$beta)
   expect_equal(unname(CHEM_2012[c("pm25", "so2", "nox")]), c(1, 1.23, 0.71))
 })
+
+test_that("noise: listener height is passed through, and people within a radius grow with it", {
+  lw <- noise_lw_gen(2500, NOISE_GEN$central$lp7) + 10 * log10(40)
+  d1 <- noise_dist(lw, 55, 3, NOISE_ALPHA[["gen"]]); d2 <- noise_dist(lw, 55, 3, NOISE_ALPHA[["gen"]], hr = 10)
+  expect_equal(noise_lp(lw, d2, 3, NOISE_ALPHA[["gen"]], 10), 55, tolerance = 0.1); expect_true(d2 >= d1)
+  i <- which.max(app$cells$pop); p1 <- noise_people(app, app$cells$clng[i], app$cells$clat[i], 500); p2 <- noise_people(app, app$cells$clng[i], app$cells$clat[i], 2000)
+  expect_true(p1 > 0 && p2 > p1); expect_equal(noise_people(app, app$cells$clng[i], app$cells$clat[i], 0), 0)
+})

@@ -292,10 +292,10 @@ noise_lp <- function(lw, d, hs, alpha, hr = NOISE_H[["rec"]]) {                 
   dom <- 10 * log10(1 + (d^2 + (hs - hr)^2) / (d^2 + (hs + hr)^2))
   lw + dom - adiv - alpha * d - agr
 }
-noise_dist <- function(lw, level, hs, alpha) {                                              # metres to fall to `level`
+noise_dist <- function(lw, level, hs, alpha, hr = NOISE_H[["rec"]]) {                       # metres to fall to `level`
   one <- function(w, h, a) {
     if (!is.finite(w)) return(NA_real_)
-    f <- function(d) noise_lp(w, d, h, a) - level
+    f <- function(d) noise_lp(w, d, h, a, hr) - level
     if (f(1) < 0) return(0)
     if (f(20000) > 0) return(20000)
     uniroot(f, c(1, 20000), tol = 0.5)$root
@@ -311,6 +311,22 @@ noise_sources <- function(n, kw, at_once = 1, enclosure = "central", heat_mw = 0
                     if (heat_mw > 0) NOISE_COOL[[chillers]]$lw_mw + 10 * log10(heat_mw) else NA),
              hs = NOISE_H[c("gen", "gen", "cool")], alpha = NOISE_ALPHA[c("gen", "gen", "cool")],
              active = c(n > 0 && kw > 0, n > 0 && kw > 0, heat_mw > 0), row.names = NULL)
+}
+
+#' Rough count of people living within `r` metres of a point, from the model grid's population (cells of 1 km in cities,
+#' up to 48 km elsewhere; census counts of about 2010 carried in the ISRM). People are taken as evenly spread within a cell,
+#' so this is an order-of-magnitude figure wherever the circle is smaller than the cell.
+noise_people <- function(app, lon, lat, r, n_ring = 12, n_dir = 24) {
+  if (is.null(app$cells$W) || !is.finite(r) || r <= 0) return(if (is.finite(r)) 0 else NA_real_)
+  xy <- sf::st_coordinates(sf::st_transform(sf::st_sfc(sf::st_point(c(lon, lat)), crs = 4326), LCC_PROJ))
+  k <- which(app$cells$E > xy[1] - r & app$cells$W < xy[1] + r & app$cells$N > xy[2] - r & app$cells$S < xy[2] + r)
+  if (!length(k)) return(NA_real_)
+  rr <- r * sqrt((seq_len(n_ring) - 0.5) / n_ring); th <- (seq_len(n_dir) - 0.5) * 2 * pi / n_dir     # equal-area sample points
+  px <- xy[1] + as.vector(outer(rr, cos(th))); py <- xy[2] + as.vector(outer(rr, sin(th)))
+  dens <- app$cells$pop[k] / ((app$cells$E[k] - app$cells$W[k]) * (app$cells$N[k] - app$cells$S[k]))  # people per m2
+  hit <- vapply(seq_along(px), function(j) { i <- which(app$cells$W[k] <= px[j] & px[j] < app$cells$E[k] & app$cells$S[k] <= py[j] & py[j] < app$cells$N[k])
+    if (length(i)) dens[i[1]] else 0 }, 0)
+  sum(hit) * pi * r^2 / length(px)
 }
 
 fmt <- function(x, d = 0) ifelse(is.na(x), "-", formatC(x, format = "f", digits = d, big.mark = ","))

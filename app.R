@@ -241,6 +241,73 @@ va_ui <- function() {
         "Not available: ", va$missing, ". Built ", va$built, ".")))
 }
 
+# ---- Noise at a site: the Virginia screening calculation for any equipment the user enters ----
+ns_ui <- function() {
+  f <- function(x) HTML(x)
+  layout_sidebar(fillable = FALSE,
+    sidebar = sidebar(width = 360, title = "Noise at a site",
+      helpText("A screening estimate, not a noise study. Click the map to move the site."),
+      layout_columns(col_widths = c(6, 6), numericInput("ns_lat", "Latitude", 39.0438, step = 0.001), numericInput("ns_lon", "Longitude", -77.4874, step = 0.001)),
+      h6("Backup generators"),
+      layout_columns(col_widths = c(6, 6), numericInput("ns_n", "Number of engines", 40, min = 0, step = 1), numericInput("ns_kw", "Rating of each (kW)", 2500, min = 0, step = 100)),
+      numericInput("ns_at_once", "Engines running in a routine test", 1, min = 1, step = 1),
+      selectInput("ns_enc", "Enclosure", c(setNames(names(NOISE_GEN), sprintf("%s: %g dB(A) at 7 m", vapply(NOISE_GEN, `[[`, "", "label"), vapply(NOISE_GEN, `[[`, 0, "lp7"))), "My own figure" = "custom"), selected = "central"),
+      conditionalPanel("input.ns_enc == 'custom'", numericInput("ns_lp7", "Level at 7 m for a 2,500 kW set, dB(A)", 79, step = 1)),
+      h6("Cooling equipment"),
+      numericInput("ns_heat", "Heat rejected (MW)", 80, min = 0, step = 5),
+      helpText("For an air-cooled data center this is about the IT load. The Virginia page uses generator capacity / 1.25."),
+      selectInput("ns_chl", "Chillers", c(setNames(names(NOISE_COOL), sprintf("%s: %g dB(A) sound power per MW", vapply(NOISE_COOL, `[[`, "", "label"), vapply(NOISE_COOL, `[[`, 0, "lw_mw"))), "My own figure" = "custom"), selected = "central"),
+      conditionalPanel("input.ns_chl == 'custom'", numericInput("ns_lwmw", "Sound power per MW of heat, dB(A)", 95, step = 1)),
+      h6("Levels and site"),
+      layout_columns(col_widths = c(6, 6), numericInput("ns_t1", "Higher level, dB(A)", 55, step = 1), numericInput("ns_t2", "Lower level, dB(A)", 45, step = 1)),
+      numericInput("ns_bar", "Loss from walls or buildings (dB)", 0, min = 0, max = 30, step = 1),
+      helpText("0 means open ground. Walls and buildings in the way commonly cut 5 to 15 dB. Applied to every source."),
+      layout_columns(col_widths = c(4, 4, 4), numericInput("ns_hg", "Engine height (m)", NOISE_H[["gen"]], min = 0, step = 1), numericInput("ns_hc", "Cooling height (m)", NOISE_H[["cool"]], min = 0, step = 1),
+                     numericInput("ns_hr", "Listener (m)", NOISE_H[["rec"]], min = 0, step = 0.5))),
+    div(style = "max-width: 1000px",
+      h4("How far could noise from a site reach?"),
+      p("Enter the backup generators and cooling load of a site. The page estimates the sound level at any distance from three sources: one or more engines under test,",
+        "every engine running in an outage, and the cooling equipment, which runs all the time. It is the calculation used for the permitted sites on the Virginia page.")),
+    uiOutput("ns_boxes"),
+    layout_columns(col_widths = breakpoints(sm = c(12, 12), xl = c(6, 6)),
+      card(card_header("Where the levels reach"),
+           selectInput("ns_src", "Source shown", c("Cooling equipment" = "3", "Generator test" = "1", "Outage: every generator" = "2", "Outage and cooling together" = "4")),
+           leafletOutput("ns_map", height = 430),
+           helpText("Inner ring: the higher level. Outer ring: the lower level. Rings are circles because the method assumes sound travels equally in every direction, downwind, over flat open ground.")),
+      card(card_header("Sound level by distance"), plotOutput("ns_plot", height = 430, fill = FALSE),
+           helpText("A-weighted level at the listener's height. Dashed lines are the two levels chosen. Within about 150 m of a large site the estimate is too high, because the equipment is spread over the campus and not at one point."))),
+    table_card("Summary", tableOutput("ns_tab"),
+      helpText("People: a rough count from the population of the air model's grid cells (census counts of about 2010; cells of 1 km in cities and up to 48 km elsewhere), with people spread evenly inside each cell.",
+               "Where a ring is smaller than the cell it sits in, treat the count as an order of magnitude. The Virginia page uses census block groups and adds neighbouring sites together.")),
+    card(card_header("How this is calculated"), div(style = "max-width: 900px", class = "small",
+      p(strong("1. How loud each source is (sound power, L"), tags$sub("W"), strong(").")),
+      p("Makers publish the sound pressure level 7 m from a generator set at full load. For a 2,500 kW set the page offers 74 dB(A) with a Level 2 sound-attenuated enclosure and 79 with a Level 1 enclosure (Caterpillar 3516C data sheets), and 97.5 for a set with no enclosure (MTU 20V4000, exhaust noise excluded). That level is turned into sound power, assuming sound spreads over a hemisphere above hard ground, and scaled to the engine's rating:"),
+      p(style = "margin-left: 1.5rem", f("L<sub>W</sub> = L<sub>p,7 m</sub> + 20 log<sub>10</sub>(7) + 8 + 10 log<sub>10</sub>(kW / 2,500)")),
+      p(f("N engines running together add 10 log<sub>10</sub>(N): two engines add 3 dB, ten add 10 dB, a hundred add 20 dB.")),
+      p(f("Cooling: air-cooled chillers are given 92, 95 or 98 dB(A) of sound power per MW of heat rejected (extra-low-noise, low-noise and standard units; Trane RTAF published data), plus 10 log<sub>10</sub>(MW of heat).")),
+      p(strong("2. How the sound falls with distance.")),
+      p("The simplified A-weighted method of ISO 9613-2, for a point source and a listener downwind over flat ground with nothing in the way:"),
+      p(style = "margin-left: 1.5rem", f("L<sub>p</sub>(d) = L<sub>W</sub> + D<sub>&Omega;</sub> &minus; (20 log<sub>10</sub> d + 11) &minus; &alpha; d &minus; A<sub>gr</sub> &minus; A<sub>bar</sub>")),
+      tags$ul(
+        tags$li(f("<b>20 log<sub>10</sub> d + 11</b>: spreading. Each doubling of distance takes off 6 dB.")),
+        tags$li(f("<b>&alpha; d</b>: absorption by air, 1.9 dB per km for generators and 1.0 dB per km for cooling (the values at 500 Hz and 250 Hz, 10 &deg;C, 70% humidity).")),
+        tags$li(f("<b>A<sub>gr</sub></b> = max(0, 4.8 &minus; (2 h<sub>m</sub> / d)(17 + 300 / d)): absorption by the ground, where h<sub>m</sub> is the average of the source and listener heights. It is zero close in and approaches 4.8 dB far away.")),
+        tags$li(f("<b>D<sub>&Omega;</sub></b> = 10 log<sub>10</sub>(1 + (d&sup2; + (h<sub>s</sub> &minus; h<sub>r</sub>)&sup2;) / (d&sup2; + (h<sub>s</sub> + h<sub>r</sub>)&sup2;)): sound reflected off the ground, close to +3 dB beyond a few tens of metres.")),
+        tags$li(f("<b>A<sub>bar</sub></b>: the loss from walls or buildings that you enter. The Virginia page uses 0."))),
+      p("Sources are added on an energy basis: two sources of equal level give 3 dB more than one, and a source 10 dB below another adds less than half a decibel."),
+      p(strong("3. With the numbers entered.")), uiOutput("ns_worked"),
+      p(strong("4. What this leaves out.")),
+      tags$ul(
+        tags$li("Layout: every source is at one point. Real engine yards and rooftops spread over hundreds of metres, and buildings shield some directions."),
+        tags$li("Low-frequency sound: A-weighting discounts the hum from fans and engines that neighbours most often report, and that travels furthest."),
+        tags$li("Load: published levels are at full load. Routine tests are often run at part load and are a few decibels quieter."),
+        tags$li("Weather and terrain: the method is for a light wind towards the listener, which is the louder case. Hills, upwind positions and daytime turbulence lower levels."),
+        tags$li("Other sources: transformers, substations, traffic and the background are not included.")),
+      p("Levels for comparison: 55 dB(A) is Loudoun County's limit at a residential boundary, and the level the WHO's 1999 community noise guidelines associate with serious annoyance outdoors in daytime; 45 dB(A) is about 10 dB above a quiet suburban night.",
+        "Code: ", tags$a("R/calc.R", href = paste0(REPO, "R/calc.R"), target = "_blank"), " (functions starting noise_). Every assumption and its source: ",
+        tags$a("analysis/06_va_noise_assumptions.md", href = paste0(REPO, "analysis/06_va_noise_assumptions.md"), target = "_blank"), "."))))
+}
+
 ui <- if (is.null(app)) no_data_ui else page_navbar(
   title = "US large-load impact explorer", fillable = FALSE,
   theme = bs_theme(version = 5, bootswatch = "flatly"),
@@ -338,6 +405,7 @@ ui <- if (is.null(app)) no_data_ui else page_navbar(
               helpText("Same load and location under each supply option. The grid rows use the loss and carbon-free share set in the sidebar.")),
     nav_panel("Methods and limitations", includeHTML("methods.html"), h5("Build report"), verbatimTextOutput("qa"))
   ))),
+  nav_panel("Noise at a site", ns_ui()),
   nav_panel("Virginia data centers", va_ui()),
   nav_panel("Guidi et al. (2026) comparison", hv_ui()),
   nav_panel("Chen et al. (2026) comparison", ch_ui())
@@ -921,6 +989,76 @@ server <- function(input, output, session) {
       if (is.null(d)) d <- res()$totals
       utils::write.csv(d, file, row.names = FALSE)
     })
+  # ---- Noise at a site ------------------------------------------------------------------------------------
+  ns <- reactive({
+    n <- max(nz(input$ns_n, 0), 0); kw <- max(nz(input$ns_kw, 0), 0); heat <- max(nz(input$ns_heat, 0), 0); bar <- max(nz(input$ns_bar, 0), 0)
+    enc <- nz(input$ns_enc, "central"); chl <- nz(input$ns_chl, "central")
+    lp7 <- if (enc == "custom") nz(input$ns_lp7, 79) else NOISE_GEN[[enc]]$lp7; lwmw <- if (chl == "custom") nz(input$ns_lwmw, 95) else NOISE_COOL[[chl]]$lw_mw
+    once <- max(min(nz(input$ns_at_once, 1), max(n, 1)), 1); lw1 <- noise_lw_gen(max(kw, 1), lp7); gen <- n > 0 && kw > 0
+    s <- data.frame(source = c(sprintf("Generator test (%d engine%s)", once, if (once == 1) "" else "s"), sprintf("Outage: all %s engines", fmt(n)), "Cooling equipment"),
+                    lw = c(if (gen) lw1 + 10 * log10(once) else NA, if (gen) lw1 + 10 * log10(n) else NA, if (heat > 0) lwmw + 10 * log10(heat) else NA),
+                    hs = c(nz(input$ns_hg, 3), nz(input$ns_hg, 3), nz(input$ns_hc, 15)), alpha = unname(NOISE_ALPHA[c("gen", "gen", "cool")]))
+    list(s = s, bar = bar, hr = nz(input$ns_hr, 1.5), lp7 = lp7, lwmw = lwmw, lw1 = lw1, n = n, kw = kw, heat = heat, once = once,
+         t = sort(c(nz(input$ns_t1, 55), nz(input$ns_t2, 45)), decreasing = TRUE), lat = nz(input$ns_lat, 39.0438), lon = nz(input$ns_lon, -77.4874))
+  })
+  ns_level <- function(x, i, d) if (i == 4) 10 * log10(rowSums(cbind(10^(ns_level(x, 2, d) / 10), 10^(ns_level(x, 3, d) / 10)), na.rm = TRUE)) else
+    noise_lp(x$s$lw[i], d, x$s$hs[i], x$s$alpha[i], x$hr) - x$bar
+  ns_reach <- function(x, i, level) {
+    if (i < 4) return(noise_dist(x$s$lw[i] - x$bar, level, x$s$hs[i], x$s$alpha[i], x$hr))
+    if (all(is.na(x$s$lw[2:3]))) return(NA_real_)
+    f <- function(d) ns_level(x, 4, d) - level
+    if (f(1) < 0) 0 else if (f(20000) > 0) 20000 else uniroot(f, c(1, 20000), tol = 0.5)$root
+  }
+  ns_d <- reactive({ x <- ns(); sapply(x$t, function(L) sapply(1:4, function(i) ns_reach(x, i, L))) })      # 4 sources x 2 levels
+  dist_txt <- function(d) ifelse(is.na(d), "-", ifelse(d <= 1, "not reached", ifelse(d >= 20000, "over 20 km", ifelse(d >= 1000, sprintf("%.1f km", d / 1000), sprintf("%s m", fmt(signif(d, 2)))))))
+  output$ns_boxes <- renderUI({
+    x <- ns(); d <- ns_d()
+    layout_columns(fill = FALSE, col_widths = breakpoints(sm = c(12, 12, 12), lg = c(4, 4, 4)),
+      value_box("Cooling, all the time", dist_txt(d[3, 1]), sprintf("to fall to %g dB(A); %s to %g", x$t[1], dist_txt(d[3, 2]), x$t[2]), theme = "primary"),
+      value_box(sprintf("Generator test, %d engine%s", x$once, if (x$once == 1) "" else "s"), dist_txt(d[1, 1]), sprintf("to fall to %g dB(A); %s to %g", x$t[1], dist_txt(d[1, 2]), x$t[2]), theme = "secondary"),
+      value_box("Outage, every engine", dist_txt(d[2, 1]), sprintf("to fall to %g dB(A); %s to %g", x$t[1], dist_txt(d[2, 2]), x$t[2]), theme = "danger"))
+  })
+  output$ns_tab <- renderTable({
+    x <- ns(); d <- ns_d(); lab <- c(x$s$source, "Outage and cooling together")
+    ppl <- function(r) vapply(r, function(v) if (is.na(v)) NA_real_ else if (v >= 20000) NA_real_ else noise_people(app, x$lon, x$lat, v), 0)
+    lv <- function(i, dd) { v <- ns_level(x, i, dd); if (is.finite(v)) sprintf("%.0f", v) else "-" }
+    out <- data.frame(Source = lab, `Sound power, dB(A)` = c(ifelse(is.na(x$s$lw), "-", sprintf("%.0f", x$s$lw)), "-"),
+               `At 100 m` = sapply(1:4, lv, 100), `At 500 m` = sapply(1:4, lv, 500), `At 1 km` = sapply(1:4, lv, 1000), check.names = FALSE)
+    for (j in 1:2) { out[[sprintf("Distance to %g dB(A)", x$t[j])]] <- dist_txt(d[, j]); p <- ppl(d[, j]); out[[sprintf("People inside (rough), %g", x$t[j])]] <- ifelse(is.na(p), "-", fmt(signif(p, 2))) }
+    out
+  }, striped = TRUE, spacing = "s", align = "lrrrrrrrr")
+  output$ns_plot <- renderPlot({
+    x <- ns(); dd <- 10^seq(1, 4, length.out = 200); col <- c("#7a7a7a", "#b2182b", "#2166ac", "#000000"); lab <- c(x$s$source, "Outage and cooling together")
+    L <- sapply(1:4, function(i) ns_level(x, i, dd)); L[!is.finite(L)] <- NA; req(any(is.finite(L)))
+    par(mar = c(4.2, 4.4, 1, 1)); plot(NA, xlim = c(10, 10000), ylim = c(20, max(90, max(L, na.rm = TRUE))), log = "x", xlab = "Distance from the equipment (m)", ylab = "Sound level, dB(A)", las = 1, xaxt = "n")
+    axis(1, at = c(10, 30, 100, 300, 1000, 3000, 10000), labels = c("10", "30", "100", "300", "1 km", "3 km", "10 km")); grid(nx = NA, ny = NULL, col = "grey90", lty = 1); abline(v = c(10, 30, 100, 300, 1000, 3000, 10000), col = "grey90")
+    for (i in 1:4) if (any(is.finite(L[, i]))) lines(dd, L[, i], col = col[i], lwd = if (i == 4) 1.5 else 2.5, lty = if (i == 4) 3 else 1)
+    abline(h = x$t, lty = 2); text(10, x$t, sprintf("%g dB(A)", x$t), adj = c(0, -0.4), cex = 0.85)
+    k <- which(colSums(is.finite(L)) > 0); legend("topright", lab[k], col = col[k], lwd = ifelse(k == 4, 1.5, 2.5), lty = ifelse(k == 4, 3, 1), bty = "n")
+  }, res = 96)
+  output$ns_map <- renderLeaflet(leaflet() |> addProviderTiles(providers$CartoDB.Positron) |> setView(-77.4874, 39.0438, 13))
+  ns_ready <- reactiveVal(FALSE)
+  observeEvent(input$ns_map_bounds, ns_ready(TRUE), once = TRUE)
+  observeEvent(input$ns_map_click, { updateNumericInput(session, "ns_lat", value = round(input$ns_map_click$lat, 4)); updateNumericInput(session, "ns_lon", value = round(input$ns_map_click$lng, 4)) })
+  observe({
+    req(ns_ready(), input$ns_src); x <- ns(); d <- ns_d()[as.integer(input$ns_src), ]; req(is.finite(x$lat), is.finite(x$lon))
+    p <- leafletProxy("ns_map") |> clearGroup("ns")
+    for (j in 2:1) if (is.finite(d[j]) && d[j] > 1) p <- p |> addCircles(lng = x$lon, lat = x$lat, radius = min(d[j], 20000), group = "ns", color = if (j == 1) "#a8202f" else "#f59e72", weight = 1.5,
+                                                                         fillColor = if (j == 1) "#a8202f" else "#f59e72", fillOpacity = if (j == 1) 0.25 else 0.15, label = sprintf("%g dB(A): %s", x$t[j], dist_txt(d[j])))
+    p <- p |> addCircleMarkers(lng = x$lon, lat = x$lat, radius = 5, group = "ns", color = "#111", weight = 1, fillColor = "#111", fillOpacity = 1)
+    r <- max(c(d[is.finite(d)], 300)); r <- min(r, 20000) * 1.15; dy <- r / 111320; dx <- dy / cos(x$lat * pi / 180)
+    p |> fitBounds(x$lon - dx, x$lat - dy, x$lon + dx, x$lat + dy)
+  })
+  output$ns_worked <- renderUI({
+    x <- ns(); i <- if (x$heat > 0) 3 else 2; req(is.finite(x$s$lw[i])); d <- 500; hs <- x$s$hs[i]; a <- x$s$alpha[i]
+    adiv <- 20 * log10(d) + 11; agr <- max(0, 4.8 - (2 * (hs + x$hr) / 2 / d) * (17 + 300 / d)); dom <- 10 * log10(1 + (d^2 + (hs - x$hr)^2) / (d^2 + (hs + x$hr)^2))
+    g <- if (x$n > 0 && x$kw > 0) p(HTML(sprintf("One engine: %g dB(A) at 7 m + 16.9 + 8 %s %.1f (rating %s kW) = <b>%.1f dB(A)</b> of sound power. In a test with %d running: %.1f. With all %s running: %.1f.",
+                 x$lp7, if (x$kw >= 2500) "+" else "&minus;", abs(10 * log10(max(x$kw, 1) / 2500)), fmt(x$kw), x$lw1, x$once, x$s$lw[1], fmt(x$n), x$s$lw[2])))
+    cc <- if (x$heat > 0) p(HTML(sprintf("Cooling: %g dB(A) per MW + 10 log<sub>10</sub>(%g MW) = %g + %.1f = <b>%.1f dB(A)</b> of sound power.", x$lwmw, x$heat, x$lwmw, 10 * log10(x$heat), x$s$lw[3])))
+    tagList(g, cc, p(HTML(sprintf("%s at 500 m: %.1f + %.1f (ground reflection) &minus; %.1f (spreading) &minus; %.1f (air) &minus; %.1f (ground) &minus; %g (walls) = <b>%.0f dB(A)</b>.",
+                                  c("", "Every engine", "Cooling")[i], x$s$lw[i], dom, adiv, a * d, agr, x$bar, x$s$lw[i] + dom - adiv - a * d - agr - x$bar))))
+  })
+
 }
 
 shinyApp(ui, server)

@@ -128,6 +128,8 @@ AERMOD needs processed weather files (one `.SFC`, one `.PFL`) in `data-raw/aermo
 
 ### Noise screening (generators and cooling)
 
+The app's **Noise at a site** page runs the same calculation for any site: enter the number and rating of engines, the enclosure, the heat rejected by cooling and the chiller type, and it gives the level by distance, the distance to two chosen levels, a rough count of people inside, and the formulas with your numbers. The functions are in `R/calc.R` (`noise_lw_gen`, `noise_lp`, `noise_dist`, `noise_people`). What follows is the Virginia analysis.
+
 ```bash
 Rscript analysis/06_va_noise.R ~/Downloads/permits_virginia   # -> analysis/output/va_noise_*; PDF text cached in build/permit_text/
 ```
