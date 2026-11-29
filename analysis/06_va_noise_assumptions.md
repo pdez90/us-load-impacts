@@ -174,3 +174,19 @@ it. The land-cover weights (forest, fields and grass 1; developed open space and
 development 0.25; water, built-up and barren land 0) are judgements. Buildings are left out of every choice.
 The per-site distances in `va_noise_sites.csv` are for hard, flat ground. Elevation: Terrain Tiles (Mapzen, hosted by
 AWS Open Data; USGS 3DEP in the United States). Both downloads are cached in `build/`.
+
+## Buildings (optional; added 29 November 2026)
+
+When `build/va_buildings.csv` exists (`scripts/16_va_buildings.R`, from Microsoft's US Building Footprints, ODbL),
+two further rows are reported beside the headline. The headline itself does not use buildings.
+
+- **People placed at buildings.** A block group's people are shared among its buildings in proportion to footprint
+  area, in place of an even spread over the block group. Footprints over 2,000 m2 (data halls, warehouses, schools)
+  are left out unless the block group has no smaller building. The footprints carry no use or height, so offices and
+  shops still receive people; block groups with no footprint data keep the even spread.
+- **Rows of buildings as screens.** ISO 9613-2 Annex A (informative): A_hous = 0.1 x B x d_b dB, capped at 10 dB,
+  where B is the share of ground covered by buildings and d_b the path length through them. B is taken on the 50 m
+  grid along each of 36 directions and counted only beyond 150 m from the site, so the site's own buildings are not
+  credited. [Formula written from memory of the standard; check before citing.] It is a statistical allowance for
+  built-up areas, not a calculation for particular buildings, and it is not cautious: a home with a clear view of the
+  site gets the same reduction as one behind three rows of houses.

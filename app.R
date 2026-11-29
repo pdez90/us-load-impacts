@@ -21,6 +21,8 @@ OG_FILE <- file.path(dirname(DATA_FILE), "onsite_groups.rds")  # written by 04 a
 if (!is.null(app) && file.exists(OG_FILE)) app$og <- readRDS(OG_FILE)
 VA_FILE <- file.path(dirname(DATA_FILE), "va_permits.rds")      # written by analysis/06_va_noise.R (after 05)
 va <- if (file.exists(VA_FILE)) readRDS(VA_FILE) else NULL
+FX_FILE <- file.path(dirname(DATA_FILE), "facilities.rds")    # written by scripts/17_facilities.R: open data center inventories
+fx <- if (file.exists(FX_FILE)) readRDS(FX_FILE) else NULL
 BG_FILE <- file.path(dirname(DATA_FILE), "bg_points.rds")     # written by scripts/15_bg_points.R: block-group population points
 bgp <- if (file.exists(BG_FILE)) readRDS(BG_FILE) else NULL
 PEOPLE_NOTE <- if (!is.null(bgp)) paste("People: American Community Survey 2019-2023 population of census block groups (2023 boundaries). Each block group's people are spread evenly over a disc of its land area,",
@@ -244,14 +246,15 @@ va_ui <- function() {
                     if (!is.null(va$noise_headline)) paste0("Ground and terrain: ", tolower(va$noise_headline), ", within 5 km of each site; no buildings or walls.")),
            if (!is.null(va$noise_methods)) tagList(h6(class = "mt-3", "How much the ground and terrain choice matters"), tableOutput("va_noise_methods"),
              helpText("People inside each level in the central case, under four choices. Hard ground reflects sound and absorbs none, the cautious choice. Terrain is read from elevation data (about 30 m) and counts where a rise stands more than 3 m above the line of sight.",
-                      "The land-cover map (USGS NLCD 2021) sets how much of the ground counts as soft in each direction. The same options are on the Noise at a site page."))),
+                      "The land-cover map (USGS NLCD 2021) sets how much of the ground counts as soft in each direction. The same options are on the Noise (experimental) page.",
+                      "The last two rows use building footprints: people placed at buildings, and rows of buildings allowed to screen sound (ISO 9613-2 Annex A, up to 10 dB), which is not a cautious assumption."))),
       table_card("Who lives within 45 dB(A) of cooling", tableOutput("va_noise_who"), uiOutput("va_noise_who_note"))),
     div(class = "small text-muted", style = "max-width: 1000px",
       p(strong("Notes. "), "Permits were saved by hand from DEQ's list (DEQ refuses scripted downloads) and read by scripts/08; values that could not be read reliably were read by hand.",
         "Not available: ", va$missing, ". Built ", va$built, ".")))
 }
 
-# ---- Noise at a site: the Virginia screening calculation for any equipment the user enters ----
+# ---- Noise (experimental): the Virginia screening calculation for any equipment the user enters ----
 # ---- Start here: the tool in plain language ---------------------------------------------------------------
 st_ui <- function() {
   ask <- function(q, a, id, btn) card(fill = FALSE, card_body(fillable = FALSE, h5(q), p(class = "text-muted", a),
@@ -262,13 +265,12 @@ st_ui <- function() {
       "its backup engines are tested through the year, and its cooling runs day and night. This tool puts numbers on those effects for any place in the contiguous United States, using public data only."),
     uiOutput("st_example"),
     h4(class = "mt-4", "Start from your question"),
-    layout_columns(col_widths = c(4, 4, 4), fill = FALSE,
-      ask("What would a load of this size do here?", "Choose a place and a size in megawatts. See the carbon dioxide, the air pollution and the deaths it is expected to cause, the water used, and who breathes the pollution.", "st_go_explore", "Explore a site"),
-      ask("How loud would it be for the neighbours?", "Enter the engines and the cooling load. See how far the sound carries, how many people live inside that distance, and what a wall would do.", "st_go_noise", "Noise at a site"),
-      ask("What are Virginia's data centers allowed to emit?", "Every current air permit for backup generators at Virginia data centers, read from the state's documents: engines, permitted pollution, health effects and noise.", "st_go_va", "Virginia data centers")),
     layout_columns(col_widths = c(6, 6), fill = FALSE,
-      ask("Do these numbers agree with published studies?", "The tool run on the same facilities as two 2026 papers, with the differences explained.", "st_go_hv", "Guidi et al. comparison"),
-      ask("How is each number worked out?", "Every method, data source and known weakness, with links to the code.", "st_go_methods", "Methods and limitations")),
+      ask("I am planning or reviewing a new site. What would it do?", "Choose a place and a capacity in megawatts. See the carbon dioxide, the air pollution and the deaths it is expected to cause, the water used, and who breathes the pollution.", "st_go_explore", "Plan a site"),
+      ask("What do the data centers already there add up to?", "Switch between published lists of facilities: Virginia's permitted data centers, 403 hyperscale sites, and four open inventories. Each is run through the same calculation.", "st_go_va", "Existing facilities")),
+    layout_columns(col_widths = c(6, 6), fill = FALSE,
+      ask("How loud would it be for the neighbours?", "Experimental. For a planned site or an existing Virginia facility: how far the sound of generators and cooling carries, how many people live inside that distance, and what terrain or a wall does.", "st_go_noise", "Noise (experimental)"),
+      ask("How is each number worked out, and does it agree with published studies?", "Every method, data source and known weakness, with links to the code, and the tool run against two 2026 papers.", "st_go_methods", "Methods and comparisons")),
     h4(class = "mt-4", "How to read the numbers"),
     tags$dl(
       tags$dt("Carbon dioxide"), tags$dd("Tonnes a year from the power plants that supply the load, and from engines on the site. The answer depends on which plants you assume respond to the new demand, so the tool shows more than one assumption."),
@@ -291,11 +293,50 @@ st_ui <- function() {
     p(class = "text-muted small mb-5", "This is a research tool. It is not a regulatory analysis or a noise study, and it has not yet been peer reviewed."))
 }
 
+
+# ---- Existing facilities: one page, several published lists ----------------------------------------------
+EX_SETS <- c(if (!is.null(va)) c("Virginia permitted data centers (state air permits)" = "va"),
+             if (!is.null(hv)) c("403 hyperscale data centers (Guidi et al. 2026; totals by balancing authority)" = "hv"),
+             if (!is.null(fx)) setNames(names(fx$licence), paste(names(fx$licence), "(open inventory)")))
+ex_ui <- function() {
+  tagList(
+    card(fill = FALSE, card_body(fillable = FALSE,
+      layout_columns(col_widths = c(5, 7), fill = FALSE,
+        selectInput("ex_ds", "Which list of facilities", EX_SETS, selectize = FALSE, width = "100%"),
+        div(class = "small text-muted pt-2", "Each list was compiled by someone else, for its own purpose, and they do not agree on which facilities exist or how large they are.",
+            "The lists differ in what they record, so the results differ in kind: the Virginia permits give backup generators, the others give capacity from which electricity use is estimated.")))),
+    if (!is.null(va)) conditionalPanel("input.ex_ds == 'va'", va_ui()),
+    if (!is.null(hv)) conditionalPanel("input.ex_ds == 'hv'", hv_ui()),
+    if (!is.null(fx)) conditionalPanel("input.ex_ds != 'va' && input.ex_ds != 'hv'", fx_ui()))
+}
+fx_ui <- function() {
+  tagList(
+    div(style = "max-width: 1000px", h4(textOutput("fx_title", inline = TRUE)), uiOutput("fx_intro")),
+    layout_columns(col_widths = c(5, 7), fill = FALSE,
+      checkboxGroupInput("fx_status", "Status", c("Operating" = "operating", "Partly built" = "partly built", "Announced or under construction" = "pipeline"), selected = "operating", inline = TRUE),
+      radioButtons("fx_mix", "Electricity comes from", c("The plants that respond to new load" = "nb", "The average of all plants in the region" = "avg"), inline = TRUE)),
+    layout_columns(fill = FALSE, col_widths = c(3, 3, 3, 3),
+      value_box("Facilities", textOutput("fx_n"), textOutput("fx_n_sub"), theme = "primary"),
+      value_box("Carbon dioxide", textOutput("fx_co2"), textOutput("fx_twh"), theme = "secondary"),
+      value_box("PM2.5 deaths", textOutput("fx_deaths"), "a year, Krewski et al. response", theme = "danger"),
+      value_box("Power-plant water consumed", textOutput("fx_water"), "on-site cooling water is not included", theme = "info")),
+    layout_columns(col_widths = c(6, 6),
+      card(card_header("Where they are"), leafletOutput("fx_map", height = 480), helpText("Circle area follows capacity. Grey circles have no capacity recorded and are not in the totals.")),
+      table_card("Every facility in the list", DTOutput("fx_tab"),
+        layout_columns(col_widths = c(8, 4), fill = FALSE, helpText("Click a row, then the button, to study that facility's location with every setting open."),
+                       actionButton("fx_open", "Open in Plan a site", class = "btn-outline-primary btn-sm")))),
+    uiOutput("fx_note"))
+}
+
 ns_ui <- function() {
   f <- function(x) HTML(x)
   layout_sidebar(fillable = FALSE,
-    sidebar = sidebar(width = 360, title = "Noise at a site",
-      helpText("A screening estimate, not a noise study. Click the map to move the site."),
+    sidebar = sidebar(width = 360, title = "Noise (experimental)",
+      div(class = "alert alert-warning py-2 small", strong("Experimental. "), "A screening estimate, not a noise study. The method is still being checked against the standard."),
+      radioButtons("ns_mode", "Which site", c("A planned site: I enter the equipment" = "planned", if (!is.null(va)) c("An existing Virginia facility: from its air permit" = "existing")), selected = "planned"),
+      conditionalPanel("input.ns_mode == 'existing'", selectizeInput("ns_va", NULL, choices = NULL, options = list(placeholder = "Type a facility or county")),
+        helpText("Fills in the site, the number and rating of engines from the permit, and cooling as generator capacity / 1.25. Everything stays editable. The permits say nothing about enclosures or chillers.")),
+      conditionalPanel("input.ns_mode == 'planned'", helpText("Click the map to move the site.")),
       layout_columns(col_widths = c(6, 6), numericInput("ns_lat", "Latitude", 39.0438, step = 0.001), numericInput("ns_lon", "Longitude", -77.4874, step = 0.001)),
       h6("Backup generators"),
       layout_columns(col_widths = c(6, 6), numericInput("ns_n", "Number of engines", 40, min = 0, step = 1), numericInput("ns_kw", "Rating of each (kW)", 2500, min = 0, step = 100)),
@@ -410,7 +451,7 @@ ui <- if (is.null(app)) no_data_ui else page_navbar(
   title = "US large-load impact explorer", fillable = FALSE, id = "nav",
   theme = bs_theme(version = 5, bootswatch = "flatly"),
   nav_panel("Start here", st_ui()),
-  nav_panel("Explore a site", layout_sidebar(fillable = FALSE,
+  nav_panel("Plan a site", layout_sidebar(fillable = FALSE,
   sidebar = sidebar(
     width = 380,
     if (isTRUE(app$meta$synthetic)) div(class = "alert alert-danger", strong("Synthetic test data."), " None of these numbers are real."),
@@ -501,13 +542,18 @@ ui <- if (is.null(app)) no_data_ui else page_navbar(
              card_header("Exposure by group"), uiOutput("grp_ui")),
         table_card("Counties with the most attributable deaths", DTOutput("top_tab")))),
     nav_panel("Compare supply options", DTOutput("cmp_tab"),
-              helpText("Same load and location under each supply option. The grid rows use the loss and carbon-free share set in the sidebar.")),
-    nav_panel("Methods and limitations", includeHTML("methods.html"), h5("Build report"), verbatimTextOutput("qa"))
-  ))),
-  nav_panel("Noise at a site", ns_ui()),
-  nav_panel("Virginia data centers", va_ui()),
-  nav_panel("Guidi et al. (2026) comparison", hv_ui()),
-  nav_panel("Chen et al. (2026) comparison", ch_ui())
+              helpText("Same load and location under each supply option. The grid rows use the loss and carbon-free share set in the sidebar."))
+  ),
+  card(fill = FALSE, card_body(fillable = FALSE, layout_columns(col_widths = c(9, 3), fill = FALSE,
+    div(strong("Noise is on its own page. "), "It is experimental. The button carries this site, its backup generators and its cooling load to the Noise page."),
+    actionButton("pl_to_noise", "Noise for this site", class = "btn-outline-primary btn-sm")))))),
+  nav_panel("Existing facilities", ex_ui()),
+  nav_panel("Noise (experimental)", ns_ui()),
+  nav_panel("Methods and comparisons", navset_card_tab(id = "mc_tabs",
+    nav_panel("Methods and limitations", includeHTML("methods.html"), h5("Build report"), verbatimTextOutput("qa")),
+    nav_panel("Comparison with Chen et al. (2026)", ch_ui()),
+    nav_panel("Comparison with Guidi et al. (2026)", p(class = "mt-3", "The check against Guidi et al. (2026), which reproduces their carbon dioxide total for 403 hyperscale data centers and adds deaths and water, is on the Existing facilities page, because it is also the result for that list of facilities."),
+              actionButton("mc_go_hv", "Open the 403 hyperscale data centers", class = "btn-primary btn-sm"))))
 )
 
 server <- function(input, output, session) {
@@ -534,8 +580,12 @@ server <- function(input, output, session) {
       updateNumericInput(session, "lat", value = round(input$map_click$lat, 4)); updateNumericInput(session, "lon", value = round(input$map_click$lng, 4))
     } else { i <- county_at(input$map_click$lng, input$map_click$lat); if (!is.na(i)) pick_county(cty$fips[i]) }
   })
+  sent <- reactiveVal(NULL)                                   # a point handed over from another page
+  handover <- function(v) if (identical(input$loc_mode, "latlon")) { updateNumericInput(session, "lat", value = round(v[1], 4)); updateNumericInput(session, "lon", value = round(v[2], 4)) } else sent(v)
   observeEvent(input$loc_mode, {                              # start the coordinates at the county already chosen
-    if (input$loc_mode == "latlon" && input$fips %in% cty$fips) { i <- match(input$fips, cty$fips)
+    if (input$loc_mode == "latlon" && !is.null(sent())) { v <- sent(); sent(NULL)
+      updateNumericInput(session, "lat", value = round(v[1], 4)); updateNumericInput(session, "lon", value = round(v[2], 4))
+    } else if (input$loc_mode == "latlon" && input$fips %in% cty$fips) { i <- match(input$fips, cty$fips)
       updateNumericInput(session, "lat", value = round(cty$lat[i], 4)); updateNumericInput(session, "lon", value = round(cty$lon[i], 4)) }
   }, ignoreInit = TRUE)
   site <- reactive({
@@ -1100,10 +1150,71 @@ server <- function(input, output, session) {
     })
   # ---- Start here -------------------------------------------------------------------------------------------
   go <- function(id, tab) observeEvent(input[[id]], nav_select("nav", tab))
-  go("st_go_explore", "Explore a site"); go("st_go_noise", "Noise at a site")
-  go("st_go_va", "Virginia data centers"); go("st_go_hv", "Guidi et al. (2026) comparison")
-  observeEvent(input$st_go_methods, { nav_select("nav", "Explore a site"); nav_select("explore_tabs", "Methods and limitations") })
-  observe({ q <- parseQueryString(isolate(session$clientData$url_search)); if (!is.null(q$lng) || !is.null(q$lat)) nav_select("nav", "Explore a site") })
+  go("st_go_explore", "Plan a site"); go("st_go_noise", "Noise (experimental)"); go("st_go_va", "Existing facilities"); go("st_go_methods", "Methods and comparisons")
+  observeEvent(input$mc_go_hv, { updateSelectInput(session, "ex_ds", selected = "hv"); nav_select("nav", "Existing facilities") })
+  # Plan a site -> Noise: carry the point, the generators and the cooling load
+  observeEvent(input$pl_to_noise, {
+    s <- site(); e <- energy(); it_mw <- e$facility_mw / max(nz(input$pue, 1), 1)
+    updateRadioButtons(session, "ns_mode", selected = "planned")
+    updateNumericInput(session, "ns_lat", value = round(s$lat, 4)); updateNumericInput(session, "ns_lon", value = round(s$lon, 4))
+    updateNumericInput(session, "ns_n", value = if (gs_touched()) nz(input$gs_n, gs_auto()) else gs_auto()); updateNumericInput(session, "ns_kw", value = nz(input$gs_kw, 2500))
+    updateNumericInput(session, "ns_heat", value = round(it_mw, 1)); nav_select("nav", "Noise (experimental)")
+  })
+  # Noise: an existing Virginia facility fills the inputs from its permit
+  if (!is.null(va)) {
+    NV <- va$sites[!is.na(va$sites$engines) & va$sites$engines > 0 & !is.na(va$sites$total_ekw) & is.finite(va$sites$lon) & is.finite(va$sites$lat), ]
+    NV <- NV[order(NV$locality, NV$site), ]
+    updateSelectizeInput(session, "ns_va", choices = c("Choose a facility" = "", setNames(NV$registration, sprintf("%s, %s (%s engines)", NV$site, NV$locality, fmt(NV$engines)))), server = TRUE)
+    observeEvent(list(input$ns_va, input$ns_mode), {
+      req(identical(input$ns_mode, "existing"), nzchar(nz(input$ns_va, ""))); v <- NV[match(input$ns_va, NV$registration), ]; req(nrow(v) == 1, !is.na(v$registration))
+      updateNumericInput(session, "ns_lat", value = round(v$lat, 4)); updateNumericInput(session, "ns_lon", value = round(v$lon, 4))
+      updateNumericInput(session, "ns_n", value = v$engines); updateNumericInput(session, "ns_kw", value = round(v$total_ekw / v$engines))
+      updateNumericInput(session, "ns_heat", value = round(v$total_ekw / 1e3 / 1.25, 1))
+    }, ignoreInit = TRUE)
+  }
+  # ---- Existing facilities: open inventories ------------------------------------------------------------------
+  if (!is.null(fx)) {
+    fx_all <- reactive({ req(input$ex_ds %in% names(fx$licence)); fx$sites[fx$sites$dataset == input$ex_ds, ] })
+    fx_sel <- reactive({ d <- fx_all(); d <- d[d$status %in% input$fx_status, ]; m <- nz(input$fx_mix, "nb")
+      d$co2_kt <- d[[paste0("co2_kt_", m)]]; d$deaths <- d[[paste0("deaths_", m)]]; d$water_ML <- d[[paste0("water_ML_", m)]]; d })
+    output$fx_title <- renderText(input$ex_ds)
+    output$fx_intro <- renderUI({ d <- fx_all()
+      p(sprintf("%s facilities in the contiguous United States, %s of them with a capacity. For each one with a capacity, the tool estimates a year of electricity and what generating it emits.",
+                fmt(nrow(d)), fmt(sum(!is.na(d$mw)))), "It does not know the facility's real electricity use, its backup generators or its cooling water.") })
+    output$fx_n <- renderText(fmt(nrow(fx_sel())))
+    output$fx_n_sub <- renderText({ d <- fx_sel(); sprintf("%s with a capacity, %s GW in all", fmt(sum(!is.na(d$mw))), sig(sum(d$mw, na.rm = TRUE) / 1e3, 3)) })
+    output$fx_co2 <- renderText(sprintf("%s Mt/yr", sig(sum(fx_sel()$co2_kt, na.rm = TRUE) / 1e3, 3)))
+    output$fx_twh <- renderText(sprintf("from %s TWh of electricity a year", sig(sum(fx_sel()$twh, na.rm = TRUE), 3)))
+    output$fx_deaths <- renderText(sig(sum(fx_sel()$deaths, na.rm = TRUE), 3))
+    output$fx_water <- renderText(sprintf("%s GL/yr", sig(sum(fx_sel()$water_ML, na.rm = TRUE) / 1e3, 3)))
+    output$fx_map <- renderLeaflet({
+      d <- fx_sel(); m <- leaflet(options = leafletOptions(preferCanvas = TRUE, minZoom = 3)) |> addProviderTiles(providers$Esri.WorldGrayCanvas) |> fitBounds(-124.8, 24.5, -66.9, 49.4)
+      if (!nrow(d)) return(m); d <- d[order(-ifelse(is.na(d$mw), 0, d$mw)), ]; col <- c(operating = "#2c3e50", "partly built" = "#e67e22", pipeline = "#c0392b")
+      m |> addCircleMarkers(lng = d$lon, lat = d$lat, radius = ifelse(is.na(d$mw), 2, pmax(2, sqrt(d$mw) / 2.2)), stroke = FALSE, fillOpacity = 0.55, fillColor = ifelse(is.na(d$mw), "#999999", col[d$status]),
+                            label = sprintf("%s: %s; %s", d$site, ifelse(is.na(d$mw), "no capacity recorded", paste(fmt(d$mw), "MW")), d$status)) |>
+        addLegend("bottomright", colors = unname(col), labels = c("Operating", "Partly built", "Announced or under construction"), opacity = 0.7)
+    })
+    fx_table <- reactive({ d <- fx_sel(); d[order(-ifelse(is.na(d$mw), -1, d$mw)), ] })
+    output$fx_tab <- renderDT({ d <- fx_table()
+      datatable(data.frame(Facility = d$site, Status = d$status, MW = round(d$mw), `Capacity is` = d$mw_basis, `Grid region` = d$subrgn, `TWh/yr` = signif(d$twh, 3), `CO2, kt/yr` = signif(d$co2_kt, 3),
+                           `Deaths/yr` = signif(d$deaths, 2), `Plant water, ML/yr` = signif(d$water_ML, 3), check.names = FALSE),
+                rownames = FALSE, selection = "single", options = list(pageLength = 10, scrollX = TRUE, dom = "ftp"))
+    })
+    observeEvent(input$fx_open, {
+      i <- input$fx_tab_rows_selected; req(length(i) == 1); d <- fx_table()[i, ]; req(is.finite(d$lat), is.finite(d$lon))
+      handover(c(d$lat, d$lon)); updateRadioButtons(session, "loc_mode", selected = "latlon")
+      if (is.finite(d$mw)) { updateRadioButtons(session, "basis", selected = "facility"); updateNumericInput(session, "mw", value = round(d$mw)) }
+      nav_select("nav", "Plan a site")
+    })
+    output$fx_note <- renderUI(div(class = "small text-muted", style = "max-width: 1000px",
+      p(strong("How to read this. "), sprintf("Electricity is capacity x 8,760 hours x %s, the central load factor of Guidi et al. (2026), with no allowance for losses on the grid.", fx$load_factor),
+        "Where a list gives only IT capacity it is multiplied by 1.2; for the OpenStreetMap list, capacity is estimated from floor area and is probably too high.",
+        "Emissions, deaths and plant water use this tool's rates for the facility's eGRID region. A capacity is often what was announced or permitted, not what is drawing power, so the totals for announced projects are upper ends.",
+        "Lists overlap: do not add them together."),
+      p(sprintf("Data: %s. Prepared %s by analysis/03_compare_datasets.R and scripts/17_facilities.R.", fx$licence[[input$ex_ds]], fx$built))))
+  }
+
+  observe({ q <- parseQueryString(isolate(session$clientData$url_search)); if (!is.null(q$lng) || !is.null(q$lat)) nav_select("nav", "Plan a site") })
   output$st_example <- renderUI({
     i <- match(default_fips, cty$fips); e <- load_energy(100, "it", 1.2, 0.7)
     m <- mixdf[mixdf$subrgn == cty$subrgn[i], ][1, ]; loss <- if (!is.null(m$grid_loss) && is.finite(m$grid_loss)) m$grid_loss else 0.05
@@ -1114,10 +1225,10 @@ server <- function(input, output, session) {
                 cty$name[i], cty$state[i], sig(r$twh, 2)),
         sprintf("The tool estimates %s tonnes of carbon dioxide a year, %s to %s deaths a year from fine particles depending on the health study, and %s megalitres of water evaporated on site (about %s Olympic swimming pools).",
                 fmt(signif(r$co2_t, 2)), sig(r$deaths, 2), sig(hi$deaths, 2), fmt(signif(r$water_site_ML, 2)), fmt(signif(r$water_site_ML / 2.5, 2))),
-        "Change any of these on the Explore a site page.")
+        "Change any of these on the Plan a site page.")
   })
 
-  # ---- Noise at a site ------------------------------------------------------------------------------------
+  # ---- Noise (experimental) ------------------------------------------------------------------------------------
   ns <- reactive({
     n <- max(nz(input$ns_n, 0), 0); kw <- max(nz(input$ns_kw, 0), 0); heat <- max(nz(input$ns_heat, 0), 0); bar <- max(nz(input$ns_bar, 0), 0)
     enc <- nz(input$ns_enc, "central"); chl <- nz(input$ns_chl, "central")

@@ -182,6 +182,15 @@ for (g in GROUPS) set(grid_pts, j = g, value = fcoalesce(B[[g]][j] / B$area_m2[j
 METHODS <- c(soft_flat = "Soft ground, flat (first version of this analysis)", hard_flat = "Hard ground, flat",
              hard_terrain = "Hard ground, with terrain", map_terrain = "Ground from the land-cover map, with terrain")
 HEADLINE <- "hard_terrain"
+# Buildings (optional; scripts/16_va_buildings.R). Two uses, each reported as a further row beside the headline:
+#  - people are placed at buildings: a block group's people are shared among its buildings by footprint area, leaving out
+#    footprints over BIG m2 (data halls, warehouses, schools) unless the block group has no smaller building;
+#  - rows of buildings screen sound: ISO 9613-2 Annex A, A_hous = 0.1 x B x d_b dB, capped at 10 dB, with B the share of
+#    the ground covered by buildings and d_b the path length through them, counted beyond CAMPUS m from the site so that
+#    the site's own buildings are not credited.
+BIG <- 2000; CAMPUS <- 150
+HAVE_BLD <- file.exists("build/va_buildings.csv")
+if (HAVE_BLD) METHODS <- c(METHODS, hard_terrain_bldg = "Hard ground, terrain, and rows of buildings as screens")
 cache <- function(file, what, one) {                         # per-site downloads, kept in build/ and reused
   have <- if (file.exists(file)) readRDS(file) else list(); need <- setdiff(G$registration, names(have))
   if (length(need)) cat(sprintf("reading %s for %d sites ...\n", what, length(need)))
@@ -202,9 +211,30 @@ say("Ground from the land-cover map: share counted as soft within 2 km, median %
 adjust <- function(i, hs, spec, method) {
   if (method == "soft_flat") return(function(d, k) noise_ground(d, hs, H_REC, "soft"))
   if (method == "hard_flat") return(function(d, k) noise_ground(d, hs, H_REC, "hard"))
-  A <- if (method == "hard_terrain") matrix(noise_ground(TERRAIN_D, hs, H_REC, "hard"), length(TH), length(TERRAIN_D), byrow = TRUE) - terrain_loss(TERR[[i]], hs, H_REC, spec, "hard")
+  A <- if (method %in% c("hard_terrain", "hard_terrain_bldg")) matrix(noise_ground(TERRAIN_D, hs, H_REC, "hard"), length(TH), length(TERRAIN_D), byrow = TRUE) - terrain_loss(TERR[[i]], hs, H_REC, spec, "hard")
        else t(sapply(seq_along(TH), function(k) noise_ground(TERRAIN_D, hs, H_REC, LCOV[[i]]$G[k, ], spec))) - terrain_loss(TERR[[i]], hs, H_REC, spec, G$soft_share_2km[i])
+  if (method == "hard_terrain_bldg") A <- A - AHOUS[[i]]
   function(d, k) { out <- numeric(length(d)); for (kk in unique(k)) { j <- k == kk; out[j] <- approx(TERRAIN_D, A[kk, ], d[j], rule = 2)$y }; out }
+}
+AHOUS <- NULL
+if (HAVE_BLD) {
+  bld <- fread("build/va_buildings.csv", colClasses = list(character = "GEOID"))
+  bld[, `:=`(ix = round(x / CELL), iy = round(y / CELL))]
+  bld[, small := area_m2 <= BIG]; bld[, use := small | !any(small), by = GEOID]
+  bld[, w := use * area_m2 / sum(use * area_m2), by = GEOID]
+  bb <- merge(bld[w > 0, .(GEOID, ix, iy, w)], D[, c("GEOID", GROUPS), with = FALSE], by = "GEOID")
+  cellp <- bb[, lapply(.SD, function(v) sum(v * w, na.rm = TRUE)), by = .(ix, iy), .SDcols = GROUPS]
+  m <- cellp[grid_pts[, .(ix, iy)], on = .(ix, iy)]; with_bld <- B$GEOID[j] %in% bld$GEOID
+  for (g in GROUPS) set(grid_pts, j = paste0("b_", g), value = ifelse(with_bld, fcoalesce(m[[g]], 0), grid_pts[[g]]))   # block groups with no building keep the even spread
+  say("Buildings: %s footprints in %d block groups. People on the receptor grid: %s spread evenly, %s placed at buildings (%.0f%% of grid cells are in block groups with no building data)",
+      format(nrow(bld), big.mark = ","), uniqueN(bld$GEOID), format(round(sum(grid_pts$pop)), big.mark = ","), format(round(sum(grid_pts$b_pop)), big.mark = ","), 100 * mean(!with_bld))
+  cov <- bld[, .(B = pmin(sum(area_m2) / CELL^2, 1)), by = .(ix, iy)]; setkey(cov, ix, iy)
+  wd <- diff(c(0, TERRAIN_D))
+  AHOUS <- lapply(seq_len(nrow(G)), function(i) t(sapply(TH, function(t) {
+    Bv <- cov[.(round((G$x[i] + TERRAIN_D * sin(t)) / CELL), round((G$y[i] + TERRAIN_D * cos(t)) / CELL)), B]; Bv[is.na(Bv)] <- 0
+    pmin(10, 0.1 * cumsum(ifelse(TERRAIN_D > CAMPUS, Bv, 0) * wd)) })))
+  G[, bld_screen_1km_db := vapply(AHOUS, function(a) mean(a[, which(TERRAIN_D == 1000)]), 0)]
+  say("Screening by rows of buildings at 1 km, averaged over directions: median %.1f dB across sites (range %.1f to %.1f)", median(G$bld_screen_1km_db), min(G$bld_screen_1km_db), max(G$bld_screen_1km_db))
 }
 # Level at every receptor. Cooling and outages: every site at once, added as energy. Routine test: one
 # engine at one site at a time, so each receptor gets the loudest single site.
@@ -228,13 +258,17 @@ for (m in names(METHODS)) { cat(sprintf("levels: %s ...\n", METHODS[[m]]))
     for (lv in LEVELS) {
       inside <- lev >= lv
       people[[length(people) + 1]] <- data.table(method = m, source = src, case = cs, level_dba = lv, group = GROUPS,
-                                                 people = vapply(GROUPS, function(g) sum(grid_pts[[g]][inside]), 0))
+                                                 people = vapply(GROUPS, function(g) sum(grid_pts[[g]][inside]), 0),
+                                                 people_bld = if (HAVE_BLD) vapply(GROUPS, function(g) sum(grid_pts[[paste0("b_", g)]][inside]), 0) else NA_real_)
     }
   } }
 people_all <- rbindlist(people)
 methods_tab <- people_all[group == "pop", .(method, method_label = METHODS[method], source, case, level_dba, people)]
+if (HAVE_BLD) methods_tab <- rbind(methods_tab[method != "hard_terrain_bldg"],          # with buildings, people are counted where the buildings are
+  people_all[group == "pop" & method == HEADLINE, .(method = "hard_terrain_at_bldg", method_label = "Hard ground, terrain, people placed at buildings", source, case, level_dba, people = people_bld)],
+  people_all[group == "pop" & method == "hard_terrain_bldg", .(method, method_label = "Hard ground, terrain, people at buildings, rows of buildings as screens", source, case, level_dba, people = people_bld)])
 fwrite(methods_tab, file.path(OUT, "va_noise_methods.csv"))
-people <- people_all[method == HEADLINE][, method := NULL]
+people <- people_all[method == HEADLINE][, c("method", "people_bld") := NULL]
 # Group shares inside each contour, against Virginia as a whole.
 va <- D[substr(GEOID, 1, 2) == "51", lapply(.SD, sum, na.rm = TRUE), .SDcols = GROUPS]
 people[, va_share := unlist(va)[group] / va$pop]
@@ -284,7 +318,7 @@ for (src in names(SRC)) for (lv in LEVELS) {
 }
 say("")
 say("THE SAME BY GROUND AND TERRAIN CHOICE (central case, people)")
-for (m in names(METHODS)) say("  %-52s cooling >= 45: %9s   >= 55: %8s   outage >= 55: %8s   test >= 55: %7s", METHODS[[m]],
+for (m in unique(methods_tab$method)) say("  %-74s cooling >= 45: %9s   >= 55: %8s   outage >= 55: %8s   test >= 55: %7s", methods_tab[method == m, method_label[1]],
   format(round(methods_tab[method == m & source == "cool" & case == "central" & level_dba == 45, people], -1), big.mark = ","),
   format(round(methods_tab[method == m & source == "cool" & case == "central" & level_dba == 55, people], -1), big.mark = ","),
   format(round(methods_tab[method == m & source == "outage" & case == "central" & level_dba == 55, people], -1), big.mark = ","),

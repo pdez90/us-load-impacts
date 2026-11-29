@@ -4,6 +4,8 @@ Make and model named in the permit text: 149 of 171
 Sites placed at their own location (used for people counts): 171 of 171; 0 at county points are left out of them
 Receptor grid: 1,299,180 points at 50 m
 Ground from the land-cover map: share counted as soft within 2 km, median 36% (range 15% to 96%)
+Buildings: 499,947 footprints in 1220 block groups. People on the receptor grid: 1,676,637 spread evenly, 1,696,142 placed at buildings (0% of grid cells are in block groups with no building data)
+Screening by rows of buildings at 1 km, averaged over directions: median 2.3 dB across sites (range 0.0 to 8.5)
 
 ENGINES: mean rating per engine, median 2474 kW. Most common families: Caterpillar 3516 (78 permits), Cummins QSK/DQ series (17 permits), Caterpillar C175 (11 permits), MTU 16V4000 (10 permits), Caterpillar C13-C32 (small) (9 permits), Cummins C3000 (6 permits)
 
@@ -35,10 +37,12 @@ PEOPLE INSIDE THE CONTOURS (171 geocoded sites, block-group population spread ev
   cool    >= 45 dB(A): quiet  339,900   central  471,920   loud  600,290
 
 THE SAME BY GROUND AND TERRAIN CHOICE (central case, people)
-  Soft ground, flat (first version of this analysis)   cooling >= 45:   208,620   >= 55:   21,220   outage >= 55:   59,340   test >= 55:   1,140
-  Hard ground, flat                                    cooling >= 45:   558,550   >= 55:   94,610   outage >= 55:  256,500   test >= 55:   2,430
-  Hard ground, with terrain                            cooling >= 45:   471,920   >= 55:   84,150   outage >= 55:  192,880   test >= 55:   2,440
-  Ground from the land-cover map, with terrain         cooling >= 45:   349,380   >= 55:   43,700   outage >= 55:  118,250   test >= 55:   2,060
+  Soft ground, flat (first version of this analysis)                         cooling >= 45:   208,620   >= 55:   21,220   outage >= 55:   59,340   test >= 55:   1,140
+  Hard ground, flat                                                          cooling >= 45:   558,550   >= 55:   94,610   outage >= 55:  256,500   test >= 55:   2,430
+  Hard ground, with terrain                                                  cooling >= 45:   471,920   >= 55:   84,150   outage >= 55:  192,880   test >= 55:   2,440
+  Ground from the land-cover map, with terrain                               cooling >= 45:   349,380   >= 55:   43,700   outage >= 55:  118,250   test >= 55:   2,060
+  Hard ground, terrain, people placed at buildings                           cooling >= 45:   477,050   >= 55:   70,540   outage >= 55:  174,380   test >= 55:   1,190
+  Hard ground, terrain, people at buildings, rows of buildings as screens    cooling >= 45:   173,360   >= 55:   22,170   outage >= 55:   70,290   test >= 55:   1,190
 
 WHO LIVES INSIDE (central case), share of people vs Virginia (ratio)
   test    >= 45 dB(A): WhiteNoLat 0.76, Black 0.53, Asian 3.35, Latino 1.50, income_q1 0.07, income_q2 0.47, income_q3 0.72, income_q4 0.85, income_q5 1.96

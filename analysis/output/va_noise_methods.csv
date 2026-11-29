@@ -71,3 +71,39 @@ map_terrain,"Ground from the land-cover map, with terrain",cool,central,55,43696
 map_terrain,"Ground from the land-cover map, with terrain",cool,central,45,349382.539964518
 map_terrain,"Ground from the land-cover map, with terrain",cool,loud,55,96948.9929145842
 map_terrain,"Ground from the land-cover map, with terrain",cool,loud,45,477387.898433087
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",test,quiet,55,307.490644909842
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",test,quiet,45,3690.11581722605
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",test,central,55,1187.80438373116
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",test,central,45,16887.0557851831
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",test,loud,55,114892.651901038
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",test,loud,45,534369.344707723
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",outage,quiet,55,64456.0660214694
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",outage,quiet,45,379940.519429949
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",outage,central,55,174375.274887063
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",outage,central,45,595838.266543567
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",outage,loud,55,956595.823669956
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",outage,loud,45,1324779.84471224
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",cool,quiet,55,21855.5607184019
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",cool,quiet,45,338704.167474036
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",cool,central,55,70535.6673753527
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",cool,central,45,477052.170991854
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",cool,loud,55,153372.721307654
+hard_terrain_at_bldg,"Hard ground, terrain, people placed at buildings",cool,loud,45,620608.072295317
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",test,quiet,55,307.490644909842
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",test,quiet,45,3176.69351273324
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",test,central,55,1187.80438373116
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",test,central,45,10953.0753573378
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",test,loud,55,59385.1810685814
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",test,loud,45,237459.70562657
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",outage,quiet,55,27672.1683119847
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",outage,quiet,45,148652.586673795
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",outage,central,55,70286.5271075622
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",outage,central,45,274611.065367833
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",outage,loud,55,616064.586924896
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",outage,loud,45,1003762.3363993
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",cool,quiet,55,8519.41334725693
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",cool,quiet,45,106215.210481778
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",cool,central,55,22171.7394861123
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",cool,central,45,173364.800836827
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",cool,loud,55,44193.3011028671
+hard_terrain_bldg,"Hard ground, terrain, people at buildings, rows of buildings as screens",cool,loud,45,263731.552114979

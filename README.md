@@ -11,8 +11,10 @@ for four supply options: the regional grid's average mix, its non-baseload mix (
 ## Pages
 
 - **Start here**: what the tool does in plain language, how to read each number, and what it cannot tell you.
-- **Explore a site**: one load at one place, with every setting open.
-- **Noise at a site**, **Virginia data centers**, and the comparisons with **Guidi et al. (2026)** and **Chen et al. (2026)**.
+- **Plan a site**: a proposed load at one place: carbon dioxide, PM2.5 and deaths, water, and who is exposed, with every setting open.
+- **Existing facilities**: the same calculation for published lists of facilities, chosen from a menu: Virginia's permitted data centers (state air permits), the 403 hyperscale sites of Guidi et al. (2026), and open inventories (Atlas of Data Center Politics, Epoch AI, Kyars, PNNL IM3). `scripts/17_facilities.R` prepares the open inventories and writes only those whose licence is confirmed.
+- **Noise (experimental)**: for a planned site or an existing Virginia facility; ground, terrain, walls and part-load switches.
+- **Methods and comparisons**: methods and limits, and the comparison with Chen et al. (2026).
 
 ## Status
 
@@ -134,7 +136,7 @@ AERMOD needs processed weather files (one `.SFC`, one `.PFL`) in `data-raw/aermo
 
 ### Noise screening (generators and cooling)
 
-The app's **Noise at a site** page runs the same calculation for any site: enter the number and rating of engines, the enclosure, the heat rejected by cooling and the chiller type, and it gives the level by distance, the distance to two chosen levels, a rough count of people inside, and the formulas with your numbers. A wall section estimates what a wall of a given height and position would cut (ISO 9613-2 single barrier, applied in octave bands to published generator and chiller spectra), the height needed for 5, 10 and 15 dB, and the weight per square metre it needs. The functions are in `R/calc.R` (`noise_lw_gen`, `noise_lp`, `noise_dist`, `noise_people`). What follows is the Virginia analysis.
+The app's **Noise (experimental)** page runs the same calculation for any site: enter the number and rating of engines, the enclosure, the heat rejected by cooling and the chiller type, and it gives the level by distance, the distance to two chosen levels, a rough count of people inside, and the formulas with your numbers. A wall section estimates what a wall of a given height and position would cut (ISO 9613-2 single barrier, applied in octave bands to published generator and chiller spectra), the height needed for 5, 10 and 15 dB, and the weight per square metre it needs. The functions are in `R/calc.R` (`noise_lw_gen`, `noise_lp`, `noise_dist`, `noise_people`). What follows is the Virginia analysis.
 
 ```bash
 Rscript analysis/06_va_noise.R ~/Downloads/permits_virginia   # -> analysis/output/va_noise_*; PDF text cached in build/permit_text/

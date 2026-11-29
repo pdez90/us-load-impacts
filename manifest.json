@@ -1908,7 +1908,7 @@
   },
   "files": {
     "app.R": {
-      "checksum": "9ba99704353449e83f93b96ed3867e56"
+      "checksum": "db16988e274cc578761c8d0aab91e6d9"
     },
     "data/app_data.rds": {
       "checksum": "3740cfa62131797e036cf8693e189eda"
@@ -1922,6 +1922,9 @@
     "data/chen2026.rds": {
       "checksum": "04ea0180ccf23cb36d8ab5c50db2b86f"
     },
+    "data/facilities.rds": {
+      "checksum": "26b66b236fb0d098b08620446fd4761a"
+    },
     "data/harvard.rds": {
       "checksum": "3209ce56390c55c7cc786b569b552362"
     },
@@ -1929,10 +1932,10 @@
       "checksum": "8574081edce78d57094d4d1f483bfdeb"
     },
     "data/va_permits.rds": {
-      "checksum": "04717fbdd036f56d8dcac9302d8de166"
+      "checksum": "4b2ab80baf42313b706afa10d1b05401"
     },
     "methods.html": {
-      "checksum": "0c4f9e27e1b2f1fdc8937f86111d0234"
+      "checksum": "1bf60fc452c0131468064494226f16d0"
     },
     "R/calc.R": {
       "checksum": "5f59521f24eb96cced470b9f797eba27"
