@@ -331,7 +331,7 @@ fx_ui <- function() {
 ns_ui <- function() {
   f <- function(x) HTML(x)
   layout_sidebar(fillable = FALSE,
-    sidebar = sidebar(width = 360, title = "Noise (experimental)",
+    sidebar = sidebar(width = 360, open = "always", title = "Noise (experimental)",
       div(class = "alert alert-warning py-2 small", strong("Experimental. "), "A screening estimate, not a noise study. The method is still being checked against the standard."),
       radioButtons("ns_mode", "Which site", c("A planned site: I enter the equipment" = "planned", if (!is.null(va)) c("An existing Virginia facility: from its air permit" = "existing")), selected = "planned"),
       conditionalPanel("input.ns_mode == 'existing'", selectizeInput("ns_va", NULL, choices = NULL, options = list(placeholder = "Type a facility or county")),
@@ -453,7 +453,8 @@ ui <- if (is.null(app)) no_data_ui else page_navbar(
   nav_panel("Start here", st_ui()),
   nav_panel("Plan a site", layout_sidebar(fillable = FALSE,
   sidebar = sidebar(
-    width = 380,
+    width = 380, open = "always", title = "Describe the site",
+    helpText("Everything here can be changed: where the site is, its capacity, how it is cooled, where its electricity comes from, and its backup generators. The results update as you type. Scroll down for more."),
     if (isTRUE(app$meta$synthetic)) div(class = "alert alert-danger", strong("Synthetic test data."), " None of these numbers are real."),
     h6("1. Where"),
     radioButtons("loc_mode", NULL, c("Choose a county" = "county", "Enter latitude and longitude" = "latlon"), selected = "county"),
@@ -467,8 +468,8 @@ ui <- if (is.null(app)) no_data_ui else page_navbar(
       uiOutput("latlon_note")),
     uiOutput("region_note"),
     helpText("You can also click the map to set the location."),
-    hr(), h6("2. How big"),
-    numericInput("mw", "Load (MW)", value = 100, min = 0, step = 10),
+    hr(), h6("2. Capacity"),
+    numericInput("mw", "Capacity (MW)", value = 100, min = 0, step = 10),
     selectInput("preset", "Type of load", choices = setNames(names(PRESETS), vapply(PRESETS, `[[`, "", "label"))),
     radioButtons("basis", "The MW figure is", c("IT / process load (multiplied by PUE)" = "it", "the whole facility" = "facility"), selected = "it"),
     sliderInput("lf", "Average utilisation (load factor)", min = 0.05, max = 1, value = 0.70, step = 0.05),
