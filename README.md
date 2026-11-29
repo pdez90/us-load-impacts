@@ -11,7 +11,7 @@ for four supply options: the regional grid's average mix, its non-baseload mix (
 ## Pages
 
 - **Start here**: what the tool does in plain language, how to read each number, and what it cannot tell you.
-- **Plan a site**: a proposed load at one place: carbon dioxide, PM2.5 and deaths, water, and who is exposed, with every setting open.
+- **Assess a proposal**: for residents and local planners weighing a proposed data center or other large load, including one no inventory lists yet: carbon dioxide, PM2.5 and deaths, water, and who is exposed, with every setting open.
 - **Existing facilities**: the same calculation for published lists of facilities, chosen from a menu: Virginia's permitted data centers (state air permits), the 403 hyperscale sites of Guidi et al. (2026), and open inventories (Atlas of Data Center Politics, Epoch AI, Kyars, PNNL IM3). `scripts/17_facilities.R` prepares the open inventories and writes only those whose licence is confirmed.
 - **Noise (experimental)**: for a planned site or an existing Virginia facility; ground, terrain, walls and part-load switches.
 - **Methods and comparisons**: methods and limits, and the comparison with Chen et al. (2026).
