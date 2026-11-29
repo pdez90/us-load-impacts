@@ -1,4 +1,6 @@
-# US large-load impact explorer
+# Community Impact Check
+
+A tool for residents, community groups and local planners to assess data centers and other large electricity users (the repository keeps its first name, us-load-impacts).
 
 A Shiny app: enter the MW of a new electricity load (a data center, an industrial plant, a charging hub) and the US county it sits in, and get
 

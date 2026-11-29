@@ -1,5 +1,5 @@
 # =============================================================================
-# US large-load impact explorer
+# Community Impact Check: data centers and other large electricity users (formerly "US large-load impact explorer")
 # -----------------------------------------------------------------------------
 # Enter the MW of a new electricity load and where it sits; get annual CO2, the
 # downwind PM2.5 increment and attributable deaths (InMAP Source-Receptor
@@ -33,7 +33,7 @@ REPO <- "https://github.com/pdez90/us-load-impacts/blob/main/"
 MAX_CELLS <- 15000        # most grid cells drawn at once; beyond this the map stays on counties
 
 no_data_ui <- page_fillable(
-  title = "US large-load impact explorer",
+  title = "Community Impact Check",
   card(card_header("No data yet"),
        p("This app needs ", code("data/app_data.rds"), ", which is built once from public data."),
        p("Run the four steps in ", code("README.md"), " (", code("scripts/01_download.sh"), " to ",
@@ -260,7 +260,8 @@ st_ui <- function() {
   ask <- function(q, a, id, btn) card(fill = FALSE, card_body(fillable = FALSE, h5(q), p(class = "text-muted", a),
                                                             actionButton(id, btn, class = "btn-primary btn-sm")))
   div(class = "container", style = "max-width: 1100px;",
-    h2(class = "mt-3", "What does a large new electricity user do to the air, the water and the people next door?"),
+    p(class = "text-uppercase text-muted small mt-3 mb-0", "Community Impact Check: data centers and other large electricity users"),
+    h2(class = "mt-1", "What does a large new electricity user do to the air, the water and the people next door?"),
     p(class = "lead", "A data center, a factory or a charging depot can draw power around the clock. Somewhere, power plants burn more fuel to supply it,",
       "its backup engines are tested through the year, and its cooling runs day and night. This tool puts numbers on those effects for any place in the contiguous United States, using public data only."),
     p("It is written for the people who live with these decisions: residents, community groups, and local planners and officials weighing a proposal. It needs only the few facts a public notice or application usually gives, and it does not rely on the project appearing in anyone's list."),
@@ -449,7 +450,7 @@ ns_ui <- function() {
 }
 
 ui <- if (is.null(app)) no_data_ui else page_navbar(
-  title = "US large-load impact explorer", fillable = FALSE, id = "nav",
+  title = "Community Impact Check", window_title = "Community Impact Check: data centers and other large electricity users", fillable = FALSE, id = "nav",
   theme = bs_theme(version = 5, bootswatch = "flatly"),
   nav_panel("Start here", st_ui()),
   nav_panel("Assess a proposal", layout_sidebar(fillable = FALSE,
