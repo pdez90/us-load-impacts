@@ -13,3 +13,7 @@ Run 29 November 2026 in EPA COBRA Web Edition (cobra.epa.gov; COBRA v5.0, 2023 d
 
 State totals are in `cobra_va_generators_states.csv` (summed from COBRA's county results). The first run of the day used
 PM2.5 limits only (84.9 short tons) and gave 7.3 to 16 PM2.5 deaths; the figures above supersede it.
+
+County results are in `cobra_va_generators_counties.csv` (3,108 counties, sorted by PM2.5 deaths), taken from COBRA's own
+"All results" export of this run. Values are increases (COBRA reports them as negative benefits). The export's PM2.5
+mortality columns include infant deaths; here they are shown separately, so `pm25_deaths_low`/`high` are adult all-cause deaths.

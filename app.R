@@ -44,7 +44,7 @@ if (!is.null(app)) {
   if (is.null(cty$state_name)) cty$state_name <- cty$state
   states <- sort(unique(cty$state_name))
   counties_in <- function(st) { i <- which(cty$state_name == st); i <- i[order(cty$name[i])]; setNames(cty$fips[i], cty$name[i]) }
-  default_fips <- if ("51107" %in% cty$fips) "51107" else cty$fips[1]          # Loudoun County, VA
+  default_fips <- if ("51047" %in% cty$fips) "51047" else cty$fips[1]          # Culpeper County, VA: the worked example
   default_state <- cty$state_name[match(default_fips, cty$fips)]
   mixdf <- as.data.frame(app$mix)
   regions <- sort(unique(mixdf$subrgn))
@@ -339,7 +339,7 @@ ns_ui <- function() {
       conditionalPanel("input.ns_mode == 'existing'", selectizeInput("ns_va", NULL, choices = NULL, options = list(placeholder = "Type a facility or county")),
         helpText("Fills in the site, the number and rating of engines from the permit, and cooling as generator capacity / 1.25. Everything stays editable. The permits say nothing about enclosures or chillers.")),
       conditionalPanel("input.ns_mode == 'planned'", helpText("Click the map to move the site.")),
-      layout_columns(col_widths = c(6, 6), numericInput("ns_lat", "Latitude", 39.0438, step = 0.001), numericInput("ns_lon", "Longitude", -77.4874, step = 0.001)),
+      layout_columns(col_widths = c(6, 6), numericInput("ns_lat", "Latitude", 38.4994, step = 0.001), numericInput("ns_lon", "Longitude", -77.9691, step = 0.001)),
       h6("Backup generators"),
       layout_columns(col_widths = c(6, 6), numericInput("ns_n", "Number of engines", 40, min = 0, step = 1), numericInput("ns_kw", "Rating of each (kW)", 2500, min = 0, step = 100)),
       numericInput("ns_at_once", "Engines running in a routine test", 1, min = 1, step = 1),
@@ -478,7 +478,7 @@ ui <- if (is.null(app)) no_data_ui else page_navbar(
     uiOutput("region_note"),
     helpText("You can also click the map to set the location."),
     hr(), h6("2. Capacity"),
-    numericInput("mw", "Capacity (MW)", value = 100, min = 0, step = 10),
+    numericInput("mw", "Capacity (MW)", value = 300, min = 0, step = 10),
     selectInput("preset", "Type of load", choices = setNames(names(PRESETS), vapply(PRESETS, `[[`, "", "label"))),
     radioButtons("basis", "The MW figure is", c("IT / process load (multiplied by PUE)" = "it", "the whole facility" = "facility"), selected = "it"),
     sliderInput("lf", "Average utilisation (load factor)", min = 0.05, max = 1, value = 0.70, step = 0.05),
@@ -1226,12 +1226,12 @@ server <- function(input, output, session) {
 
   observe({ q <- parseQueryString(isolate(session$clientData$url_search)); if (!is.null(q$lng) || !is.null(q$lat)) nav_select("nav", "Assess a proposal") })
   output$st_example <- renderUI({
-    i <- match(default_fips, cty$fips); e <- load_energy(100, "it", 1.2, 0.7)
+    i <- match(default_fips, cty$fips); e <- load_energy(300, "it", 1.2, 0.7)
     m <- mixdf[mixdf$subrgn == cty$subrgn[i], ][1, ]; loss <- if (!is.null(m$grid_loss) && is.finite(m$grid_loss)) m$grid_loss else 0.05
     one <- function(b) impact(app, fips = default_fips, twh = e$twh, it_twh = e$it_twh, scenario = "nb", loss = loss, beta = b, wue = 1.8)$totals
     r <- one(CRF$krewski$beta); hi <- one(CRF$lepeule$beta)
     div(class = "alert alert-secondary mt-3", strong("An example. "),
-        sprintf("A data center with 100 MW of computing equipment in %s, %s, cooled by evaporating water and supplied by the power plants that respond to new demand, uses about %s TWh of electricity a year.",
+        sprintf("A proposed data center with 300 MW of computing equipment in %s, %s, cooled by evaporating water and supplied by the power plants that respond to new demand, uses about %s TWh of electricity a year.",
                 cty$name[i], cty$state[i], sig(r$twh, 2)),
         sprintf("The tool estimates %s tonnes of carbon dioxide a year, %s to %s deaths a year from fine particles depending on the health study, and %s megalitres of water evaporated on site (about %s Olympic swimming pools).",
                 fmt(signif(r$co2_t, 2)), sig(r$deaths, 2), sig(hi$deaths, 2), fmt(signif(r$water_site_ML, 2)), fmt(signif(r$water_site_ML / 2.5, 2))),
@@ -1251,7 +1251,7 @@ server <- function(input, output, session) {
                     lw = c(if (gen) lw1 + 10 * log10(once) else NA, if (gen) lw1 + 10 * log10(n) else NA, if (heat > 0) lwmw + 10 * log10(heat) + part else NA),
                     hs = c(nz(input$ns_hg, 3), nz(input$ns_hg, 3), nz(input$ns_hc, 15)), alpha = unname(NOISE_ALPHA[c("gen", "gen", "cool")]))
     list(s = s, bar = bar, spec = list(noise_spec("gen", enc), noise_spec("gen", enc), noise_spec("cool", chl)), hr = nz(input$ns_hr, 1.5), ground = ground, part = part, refl = refl, tone = tone, add = refl + tone, lp7 = lp7, lwmw = lwmw, lw1 = lw1, n = n, kw = kw, heat = heat, once = once,
-         t = sort(c(nz(input$ns_t1, 55), nz(input$ns_t2, 45)), decreasing = TRUE), lat = nz(input$ns_lat, 39.0438), lon = nz(input$ns_lon, -77.4874))
+         t = sort(c(nz(input$ns_t1, 55), nz(input$ns_t2, 45)), decreasing = TRUE), lat = nz(input$ns_lat, 38.4994), lon = nz(input$ns_lon, -77.9691))
   })
   ns_wall <- reactive(list(on = isTRUE(input$ns_w_on), H = max(nz(input$ns_w_h, 0), 0), dw = c(rep(max(nz(input$ns_w_dg, 15), 1), 2), max(nz(input$ns_w_dc, 30), 1)),
                            d = max(nz(input$ns_w_d, 300), 10)))
@@ -1265,7 +1265,7 @@ server <- function(input, output, session) {
   }
   ns_d <- reactive({ x <- ns(); sapply(x$t, function(L) sapply(1:4, function(i) ns_reach(x, i, L))) })      # 4 sources x 2 levels
   # terrain: elevation profiles in 36 directions, fetched when the site moves; NULL prof means flat ground
-  ns_pt <- debounce(reactive(c(nz(input$ns_lon, -77.4874), nz(input$ns_lat, 39.0438))), 700)
+  ns_pt <- debounce(reactive(c(nz(input$ns_lon, -77.9691), nz(input$ns_lat, 38.4994))), 700)
   NS_TH <- (0:35) * 2 * pi / 36
   ns_dem <- reactive({
     if (!isTRUE(input$ns_terrain)) return(list(off = TRUE))
@@ -1344,7 +1344,7 @@ server <- function(input, output, session) {
     abline(h = x$t, lty = 2); text(10, x$t, sprintf("%g dB(A)", x$t), adj = c(0, -0.4), cex = 0.85)
     k <- which(colSums(is.finite(L)) > 0); legend("topright", lab[k], col = col[k], lwd = ifelse(k == 4, 1.5, 2.5), lty = ifelse(k == 4, 3, 1), bty = "n")
   }, res = 96)
-  output$ns_map <- renderLeaflet(leaflet() |> addProviderTiles(providers$Esri.WorldGrayCanvas) |> setView(-77.4874, 39.0438, 13))
+  output$ns_map <- renderLeaflet(leaflet() |> addProviderTiles(providers$Esri.WorldGrayCanvas) |> setView(-77.9691, 38.4994, 13))
   ns_ready <- reactiveVal(FALSE)
   observeEvent(input$ns_map_bounds, ns_ready(TRUE), once = TRUE)
   observeEvent(input$ns_map_click, { updateNumericInput(session, "ns_lat", value = round(input$ns_map_click$lat, 4)); updateNumericInput(session, "ns_lon", value = round(input$ns_map_click$lng, 4)) })
