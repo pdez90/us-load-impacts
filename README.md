@@ -8,6 +8,13 @@ A Shiny app: enter the MW of a new electricity load (a data center, an industria
 
 for four supply options: the regional grid's average mix, its non-baseload mix (a marginal proxy), on-site gas generation, and hourly-matched carbon-free power.
 
+## Pages
+
+- **Start here**: what the tool does in plain language, how to read each number, and what it cannot tell you.
+- **Explore a site**: one load at one place, with every setting open.
+- **Compare sites**: the same load at two to four places, side by side, each measure in its own units and no combined score.
+- **Noise at a site**, **Virginia data centers**, and the comparisons with **Guidi et al. (2026)** and **Chen et al. (2026)**.
+
 ## Status
 
 Step 02 has been run on the real eGRID2023, eGRID PM2.5 and EIA files (18 Nov 2026): 12,329 plants in 22 subregions, CO2 rates identical to eGRID's subregion table, plant PM2.5 rates covering 98.6% of heat input, EIA water data covering 90% of thermal generation. **Steps 03 and 04 have only been run on a synthetic matrix**, because the real ISRM has not been read yet; the first real run may need a fix to how the population or mortality variable is found. Until `data/app_data.rds` is built the app shows a "No data yet" page.

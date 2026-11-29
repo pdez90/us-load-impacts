@@ -242,6 +242,85 @@ va_ui <- function() {
 }
 
 # ---- Noise at a site: the Virginia screening calculation for any equipment the user enters ----
+# ---- Start here: the tool in plain language ---------------------------------------------------------------
+st_ui <- function() {
+  ask <- function(q, a, id, btn) card(fill = FALSE, card_body(fillable = FALSE, h5(q), p(class = "text-muted", a),
+                                                            actionButton(id, btn, class = "btn-primary btn-sm")))
+  div(class = "container", style = "max-width: 1100px;",
+    h2(class = "mt-3", "What does a large new electricity user do to the air, the water and the people next door?"),
+    p(class = "lead", "A data center, a factory or a charging depot can draw power around the clock. Somewhere, power plants burn more fuel to supply it,",
+      "its backup engines are tested through the year, and its cooling runs day and night. This tool puts numbers on those effects for any place in the contiguous United States, using public data only."),
+    uiOutput("st_example"),
+    h4(class = "mt-4", "Start from your question"),
+    layout_columns(col_widths = c(4, 4, 4), fill = FALSE,
+      ask("What would a load of this size do here?", "Choose a place and a size in megawatts. See the carbon dioxide, the air pollution and the deaths it is expected to cause, the water used, and who breathes the pollution.", "st_go_explore", "Explore a site"),
+      ask("Which of these places is the better one?", "Put the same load at up to four places and read the results side by side, measure by measure.", "st_go_compare", "Compare sites"),
+      ask("How loud would it be for the neighbours?", "Enter the engines and the cooling load. See how far the sound carries, how many people live inside that distance, and what a wall would do.", "st_go_noise", "Noise at a site")),
+    layout_columns(col_widths = c(4, 4, 4), fill = FALSE,
+      ask("What are Virginia's data centers allowed to emit?", "Every current air permit for backup generators at Virginia data centers, read from the state's documents: engines, permitted pollution, health effects and noise.", "st_go_va", "Virginia data centers"),
+      ask("Do these numbers agree with published studies?", "The tool run on the same facilities as two 2026 papers, with the differences explained.", "st_go_hv", "Guidi et al. comparison"),
+      ask("How is each number worked out?", "Every method, data source and known weakness, with links to the code.", "st_go_methods", "Methods and limitations")),
+    h4(class = "mt-4", "How to read the numbers"),
+    tags$dl(
+      tags$dt("Carbon dioxide"), tags$dd("Tonnes a year from the power plants that supply the load, and from engines on the site. The answer depends on which plants you assume respond to the new demand, so the tool shows more than one assumption."),
+      tags$dt("Deaths from fine particles (PM2.5)"), tags$dd("Power plants and diesel engines release gases and soot that become fine particles, and long-term exposure to these shortens lives.",
+        "The figure is a statistical expectation across everyone downwind, often hundreds of kilometres away. It does not point to particular people.",
+        "It changes by a factor of two to three depending on which health study is used, and you can switch between studies."),
+      tags$dt("Water"), tags$dd("Water evaporated for cooling at the site, and water consumed at the power plants. Consumed means it does not return to the river or aquifer it came from."),
+      tags$dt("Noise"), tags$dd("Sound levels in A-weighted decibels, dB(A), at a distance from the equipment. The tool reports two levels: 55 dB(A), Loudoun County's limit at homes, and 45 dB(A), about 10 dB above a quiet suburban night. These are screening estimates on flat, open ground."),
+      tags$dt("Who is exposed"), tags$dd("For each group of people, the average pollution they receive divided by the average for everyone. 1 means the same as everyone; 2 means twice as much. Groups come from the American Community Survey 2019–2023 at the census block group.")),
+    h4(class = "mt-4", "What this tool cannot tell you"),
+    tags$ul(
+      tags$li("Whether a particular project meets the law. That takes the permit application's own modelling, with the real stacks, buildings, terrain and weather."),
+      tags$li("What happens hour by hour. Results are annual averages, and the grid figures describe the power system of the data year, not the plants that will be built or retired later."),
+      tags$li("Effects it does not model: ozone, pollution within a few hundred metres of the engines (except the Virginia near-site runs), electricity bills, land, jobs, and the making of the equipment."),
+      tags$li("An exact answer. The air model is a reduced one built for speed, its chemistry describes 2005 conditions, and the population counts in its grid date from about 2010. The Methods page lists the known weaknesses.")),
+    h4(class = "mt-4", "Where the numbers come from"),
+    p("Power plants and their emissions: EPA eGRID2023. Air pollution and health: the InMAP Source-Receptor Matrix, a published reduced model of how emissions become fine particles across the United States.",
+      "Population groups: American Community Survey 2019–2023. Virginia permits: documents of the Virginia Department of Environmental Quality. Noise: the ISO 9613-2 method with published equipment sound levels.",
+      "All code is open at ", a(href = "https://github.com/pdez90/us-load-impacts", target = "_blank", "github.com/pdez90/us-load-impacts"), "."),
+    p(class = "text-muted small mb-5", "This is a research tool. It is not a regulatory analysis or a noise study, and it has not yet been peer reviewed."))
+}
+
+# ---- Compare sites: the same load at up to four places ----------------------------------------------------
+CS_DEFAULT <- list(list("Ashburn, Virginia", 39.0438, -77.4874), list("New Albany, Ohio", 40.0812, -82.7488),
+                   list("Mesa, Arizona", 33.3420, -111.6200), list("Abilene, Texas", 32.5000, -99.7800))
+cs_ui <- function() {
+  site_in <- function(k) { d <- CS_DEFAULT[[k]]; L <- LETTERS[k]
+    x <- div(class = "border rounded p-2 mb-2", textInput(paste0("cs_name", k), paste("Site", L), d[[1]]),
+        layout_columns(col_widths = c(6, 6), numericInput(paste0("cs_lat", k), "Latitude", d[[2]], min = 24, max = 50, step = 0.01),
+                       numericInput(paste0("cs_lon", k), "Longitude", d[[3]], min = -125, max = -66, step = 0.01)))
+    if (k > 2) conditionalPanel(sprintf("input.cs_n >= %d", k), x) else x }
+  pr <- PRESETS[names(PRESETS) != "custom"]
+  layout_sidebar(fillable = FALSE,
+    sidebar = sidebar(width = 380, title = "Compare sites",
+      helpText("The same load at each place. Everything below the sites is shared, so differences come from location alone."),
+      sliderInput("cs_n", "How many sites", min = 2, max = 4, value = 3, step = 1),
+      lapply(1:4, site_in),
+      radioButtons("cs_click", "A click on the map moves", setNames(1:4, paste("Site", LETTERS[1:4])), inline = TRUE),
+      hr(), h6("The load"),
+      numericInput("cs_mw", "Load (MW)", 100, min = 0, step = 10),
+      selectInput("cs_preset", "Type of load", setNames(names(pr), vapply(pr, `[[`, "", "label"))),
+      uiOutput("cs_load_note"),
+      selectInput("cs_scenario", "Where the electricity comes from", SCENARIOS[SCENARIOS != "custom"]),
+      conditionalPanel("input.cs_scenario == 'onsite'", selectInput("cs_onsite", "Plant type", setNames(names(ONSITE), vapply(ONSITE, `[[`, "", "label")), selected = "sc_scr")),
+      checkboxInput("cs_gs", "Add diesel backup generators", TRUE),
+      conditionalPanel("input.cs_gs", numericInput("cs_gs_hours", "Hours each engine runs per year", 50, min = 0, step = 10),
+                       helpText("Engines of 2,500 kW at EPA Tier 2 limits, enough to carry the whole site plus one spare, at 75% load, released at 10 m.")),
+      selectInput("cs_crf", "Health response to PM2.5", setNames(names(CRF), vapply(CRF, `[[`, "", "label")))),
+    card(fill = FALSE, card_body(fillable = FALSE,
+      p("Each row is one measure in its own units. The bar shows the size relative to the largest site in that row, and the smallest is marked ", span(class = "badge bg-success", "lowest"),
+        ". The rows are not added into a single score: doing so would need a judgement about how many tonnes of carbon dioxide equal a megalitre of water or a person inside a noise contour, and that judgement belongs to the reader."))),
+    layout_columns(col_widths = c(7, 5), fill = FALSE,
+      table_card("Side by side", uiOutput("cs_tab"), downloadLink("cs_dl", "Download this table (CSV)")),
+      tagList(card(fill = FALSE, card_header("Where the sites are"), leafletOutput("cs_map", height = 380)),
+              table_card("What stands out", uiOutput("cs_read")),
+              table_card("Look at one site in detail", layout_columns(col_widths = c(7, 5), selectInput("cs_open", NULL, setNames(1:4, paste("Site", LETTERS[1:4]))),
+                                                                       actionButton("cs_open_go", "Open in Explore a site", class = "btn-outline-primary btn-sm"))))),
+    helpText("Grid results use each region's own transmission loss (EPA eGRID2023). People near the site: a rough count from the air model's grid (census counts of about 2010, spread evenly within each cell).",
+             "Cooling noise: central chiller sound level with heat rejected equal to the IT load, flat open ground, no walls; see Noise at a site to change these.", SES_NOTE))
+}
+
 ns_ui <- function() {
   f <- function(x) HTML(x)
   layout_sidebar(fillable = FALSE,
@@ -325,8 +404,9 @@ ns_ui <- function() {
 }
 
 ui <- if (is.null(app)) no_data_ui else page_navbar(
-  title = "US large-load impact explorer", fillable = FALSE,
+  title = "US large-load impact explorer", fillable = FALSE, id = "nav",
   theme = bs_theme(version = 5, bootswatch = "flatly"),
+  nav_panel("Start here", st_ui()),
   nav_panel("Explore a site", layout_sidebar(fillable = FALSE,
   sidebar = sidebar(
     width = 380,
@@ -399,7 +479,7 @@ ui <- if (is.null(app)) no_data_ui else page_navbar(
     value_box("CO2", textOutput("vb_co2"), textOutput("vb_co2_sub"), theme = "secondary"),
     value_box("PM2.5 deaths", textOutput("vb_deaths"), textOutput("vb_deaths_sub"), theme = "danger"),
     value_box("Water consumed", textOutput("vb_water"), textOutput("vb_water_sub"), theme = "info")),
-  navset_card_tab(
+  navset_card_tab(id = "explore_tabs",
     nav_panel("Map", uiOutput("map_note"),
               layout_columns(fill = FALSE, col_widths = c(8, 4),
                              div(class = "small text-muted", textOutput("map_mode", inline = TRUE)),
@@ -421,6 +501,7 @@ ui <- if (is.null(app)) no_data_ui else page_navbar(
               helpText("Same load and location under each supply option. The grid rows use the loss and carbon-free share set in the sidebar.")),
     nav_panel("Methods and limitations", includeHTML("methods.html"), h5("Build report"), verbatimTextOutput("qa"))
   ))),
+  nav_panel("Compare sites", cs_ui()),
   nav_panel("Noise at a site", ns_ui()),
   nav_panel("Virginia data centers", va_ui()),
   nav_panel("Guidi et al. (2026) comparison", hv_ui()),
@@ -451,8 +532,11 @@ server <- function(input, output, session) {
       updateNumericInput(session, "lat", value = round(input$map_click$lat, 4)); updateNumericInput(session, "lon", value = round(input$map_click$lng, 4))
     } else { i <- county_at(input$map_click$lng, input$map_click$lat); if (!is.na(i)) pick_county(cty$fips[i]) }
   })
+  sent <- reactiveVal(NULL)                                   # a point handed over from Compare sites
   observeEvent(input$loc_mode, {                              # start the coordinates at the county already chosen
-    if (input$loc_mode == "latlon" && input$fips %in% cty$fips) { i <- match(input$fips, cty$fips)
+    if (input$loc_mode == "latlon" && !is.null(sent())) { v <- sent(); sent(NULL)
+      updateNumericInput(session, "lat", value = v[1]); updateNumericInput(session, "lon", value = v[2])
+    } else if (input$loc_mode == "latlon" && input$fips %in% cty$fips) { i <- match(input$fips, cty$fips)
       updateNumericInput(session, "lat", value = round(cty$lat[i], 4)); updateNumericInput(session, "lon", value = round(cty$lon[i], 4)) }
   }, ignoreInit = TRUE)
   site <- reactive({
@@ -607,8 +691,10 @@ server <- function(input, output, session) {
     top <- if (!is.null(cv)) max(cv$dpm_ugm3) * 1e3 else max(r$county$dpm_ugm3, na.rm = TRUE) * 1e3
     list(top = top, pal = colorNumeric("YlOrRd", domain = log10(top) + c(-3, 0), na.color = "#f0f0f0"))
   }
+  map_ready <- reactiveVal(FALSE)                              # the map is on the second tab, so it does not exist at start-up
+  observeEvent(input$map_bounds, map_ready(TRUE), once = TRUE)
   observe({                                                    # county layer
-    r <- res(); req(mode() == "counties")
+    req(map_ready()); r <- res(); req(mode() == "counties")
     proxy <- leafletProxy("map") |> clearGroup("pm") |> clearControls()
     if (!is.null(r$county) && max(r$county$dpm_ugm3, na.rm = TRUE) > 0) {
       v <- r$county$dpm_ugm3 * 1e3; P <- pal_for(r); lv <- pmin(log10(pmax(v, P$top / 1000)), log10(P$top))
@@ -623,7 +709,7 @@ server <- function(input, output, session) {
     }
   })
   observe({                                                    # grid-cell layer
-    idx <- in_view(); req(!is.null(idx)); r <- res(); L <- app$cells
+    req(map_ready()); idx <- in_view(); req(!is.null(idx)); r <- res(); L <- app$cells
     d <- cell_values(app, r, CRF[[input$crf]]$beta, idx); req(!is.null(d)); v <- d$dpm_ugm3 * 1e3; P <- pal_for(r)
     lv <- pmin(log10(pmax(v, P$top / 1000)), log10(P$top))
     ring <- function(m) as.vector(t(cbind(m[idx, , drop = FALSE], m[idx, 1], NA)))
@@ -634,7 +720,7 @@ server <- function(input, output, session) {
                 labFormat = labelFormat(transform = function(x) signif(10^x, 2)))
   })
   observe({                                                    # site, region outline, plants
-    h <- host(); r <- res()$totals
+    req(map_ready()); h <- host(); r <- res()$totals
     proxy <- leafletProxy("map") |> clearGroup("site") |> clearGroup("region") |> clearGroup("plants")
     if (!is.na(r$col)) proxy |> addPolylines(data = app$regions[app$regions$subrgn == r$subrgn, ], group = "region", color = "#2c3e50", weight = 2, dashArray = "4", options = pathOptions(pane = "top"))
     if (has_plants && isTRUE(input$show_plants) && !is.na(r$col)) {
@@ -1005,6 +1091,145 @@ server <- function(input, output, session) {
       if (is.null(d)) d <- res()$totals
       utils::write.csv(d, file, row.names = FALSE)
     })
+  # ---- Start here -------------------------------------------------------------------------------------------
+  go <- function(id, tab) observeEvent(input[[id]], nav_select("nav", tab))
+  go("st_go_explore", "Explore a site"); go("st_go_compare", "Compare sites"); go("st_go_noise", "Noise at a site")
+  go("st_go_va", "Virginia data centers"); go("st_go_hv", "Guidi et al. (2026) comparison")
+  observeEvent(input$st_go_methods, { nav_select("nav", "Explore a site"); nav_select("explore_tabs", "Methods and limitations") })
+  observe({ q <- parseQueryString(isolate(session$clientData$url_search)); if (!is.null(q$lng) || !is.null(q$lat)) nav_select("nav", "Explore a site") })
+  output$st_example <- renderUI({
+    i <- match(default_fips, cty$fips); e <- load_energy(100, "it", 1.2, 0.7)
+    m <- mixdf[mixdf$subrgn == cty$subrgn[i], ][1, ]; loss <- if (!is.null(m$grid_loss) && is.finite(m$grid_loss)) m$grid_loss else 0.05
+    one <- function(b) impact(app, fips = default_fips, twh = e$twh, it_twh = e$it_twh, scenario = "nb", loss = loss, beta = b, wue = 1.8)$totals
+    r <- one(CRF$krewski$beta); hi <- one(CRF$lepeule$beta)
+    div(class = "alert alert-secondary mt-3", strong("An example. "),
+        sprintf("A data center with 100 MW of computing equipment in %s, %s, cooled by evaporating water and supplied by the power plants that respond to new demand, uses about %s TWh of electricity a year.",
+                cty$name[i], cty$state[i], sig(r$twh, 2)),
+        sprintf("The tool estimates %s tonnes of carbon dioxide a year, %s to %s deaths a year from fine particles depending on the health study, and %s megalitres of water evaporated on site (about %s Olympic swimming pools).",
+                fmt(signif(r$co2_t, 2)), sig(r$deaths, 2), sig(hi$deaths, 2), fmt(signif(r$water_site_ML, 2)), fmt(signif(r$water_site_ML / 2.5, 2))),
+        "Change any of these on the Explore a site page.")
+  })
+
+  # ---- Compare sites ----------------------------------------------------------------------------------------
+  cs_sites <- reactive({
+    n <- nz(input$cs_n, 3)
+    lapply(seq_len(n), function(k) list(k = k, name = nz(input[[paste0("cs_name", k)]], paste("Site", LETTERS[k])),
+                                        lat = nz(input[[paste0("cs_lat", k)]], NA_real_), lon = nz(input[[paste0("cs_lon", k)]], NA_real_)))
+  })
+  cs_load <- reactive({ p <- PRESETS[[nz(input$cs_preset, "dc_evap")]]; c(load_energy(max(nz(input$cs_mw, 0), 0), p$basis, p$pue, p$lf), p) })
+  output$cs_load_note <- renderUI({ e <- cs_load()
+    helpText(sprintf("%s: PUE %s, load factor %s, %s L of water per kWh on site. That is %s TWh a year at the meter. Use Explore a site for other values.",
+                     if (e$basis == "it") "The MW figure is the IT load" else "The MW figure is the whole facility", e$pue, e$lf, e$wue, sig(e$twh, 3))) })
+  cs_res <- reactive({
+    e <- cs_load(); beta <- CRF[[nz(input$cs_crf, "krewski")]]$beta; sc <- nz(input$cs_scenario, "nb")
+    n_gen <- ceiling(e$facility_mw * 1000 / 2500) + 1
+    gs <- if (isTRUE(input$cs_gs)) list(n = n_gen, kw = 2500, hours = max(nz(input$cs_gs_hours, 0), 0), load = 0.75, rates = GENSETS$tier2, height_m = 10)
+    heat <- e$facility_mw / e$pue                                                    # MW of heat to reject, taken as the IT load
+    d45 <- if (heat > 0) noise_dist(NOISE_COOL$central$lw_mw + 10 * log10(heat), 45, NOISE_H[["cool"]], NOISE_ALPHA[["cool"]]) else 0
+    lapply(cs_sites(), function(s) {
+      if (!is.finite(s$lat) || !is.finite(s$lon)) return(c(s, list(ok = FALSE)))
+      i <- county_at(s$lon, s$lat); if (is.na(i)) return(c(s, list(ok = FALSE)))
+      h <- cty[i, ]; cell <- locate_cell(app, s$lon, s$lat)
+      m <- mixdf[mixdf$subrgn == h$subrgn, ][1, ]; loss <- if (!is.null(m$grid_loss) && is.finite(m$grid_loss)) m$grid_loss else 0.05
+      r <- impact(app, fips = h$fips, twh = e$twh, it_twh = e$it_twh, scenario = sc, subrgn = h$subrgn, loss = loss, beta = beta, wue = e$wue,
+                  onsite = ONSITE[[nz(input$cs_onsite, "sc_scr")]], site_cell = cell, gensets = gs)
+      g <- function(id) if (is.null(r$ses)) NA_real_ else { v <- r$ses$ratio[r$ses$group == id]; if (length(v)) v else NA_real_ }
+      c(s, list(ok = TRUE, county = sprintf("%s, %s", h$name, h$state), subrgn = h$subrgn, km = if (!is.na(cell)) app$cells$km[cell] else NA, t = r$totals,
+                black = g("Black"), latino = g("Latino"), q1 = g("income_q1"),
+                p1km = noise_people(app, s$lon, s$lat, 1000), d45 = d45, p45 = noise_people(app, s$lon, s$lat, d45)))
+    })
+  })
+  # one row per measure: label, unit, values, digits; bar = draw bars and mark the lowest
+  cs_rows <- reactive({
+    R <- cs_res(); ok <- vapply(R, function(x) x$ok, TRUE)
+    num <- function(f) vapply(R, function(x) if (x$ok) as.numeric(f(x)) else NA_real_, 0)
+    chr <- function(f) vapply(R, function(x) if (x$ok) as.character(f(x)) else "outside the contiguous US", "")
+    list(sites = R, ok = ok, rows = list(
+      list(head = "Where"),
+      list(label = "County", text = chr(function(x) x$county)),
+      list(label = "Grid region (eGRID)", text = chr(function(x) x$subrgn)),
+      list(label = "Air-model grid cell at the site", unit = "km", text = chr(function(x) if (is.na(x$km)) "-" else as.character(x$km))),
+      list(head = "Climate"),
+      list(label = "Carbon dioxide", unit = "thousand tonnes a year", v = num(function(x) x$t$co2_t / 1e3), bar = TRUE),
+      list(label = "Carbon dioxide per unit of electricity used", unit = "kg per MWh", v = num(function(x) x$t$co2_t * 1e3 / (x$t$twh * 1e6)), bar = TRUE),
+      list(head = "Air and health"),
+      list(label = "Nitrogen oxides", unit = "tonnes a year", v = num(function(x) x$t$nox_t), bar = TRUE),
+      list(label = "Sulfur dioxide", unit = "tonnes a year", v = num(function(x) x$t$so2_t), bar = TRUE),
+      list(label = "Deaths from fine particles", unit = "a year, everywhere downwind", v = num(function(x) x$t$deaths), bar = TRUE),
+      list(label = "of which from the backup generators", unit = "a year", v = num(function(x) x$t$genset_deaths), bar = TRUE, sub = TRUE),
+      list(label = "of which in the site's own state", unit = "a year, grid supply only", v = num(function(x) x$t$deaths_host_state), bar = TRUE, sub = TRUE),
+      list(head = "Water"),
+      list(label = "Evaporated on site", unit = "megalitres a year", v = num(function(x) x$t$water_site_ML), bar = TRUE),
+      list(label = "Consumed at the power plants", unit = "megalitres a year", v = num(function(x) x$t$water_gen_cons_ML), bar = TRUE),
+      list(head = "Neighbours"),
+      list(label = "People living within 1 km", unit = "rough count", v = num(function(x) x$p1km), bar = TRUE),
+      list(label = "Distance at which cooling noise falls to 45 dB(A)", unit = "m", v = num(function(x) x$d45)),
+      list(label = "People living inside that distance", unit = "rough count", v = num(function(x) x$p45), bar = TRUE),
+      list(head = "Who breathes the pollution (1 = same as everyone)"),
+      list(label = "Black residents", unit = "ratio", v = num(function(x) x$black), ratio = TRUE),
+      list(label = "Latino residents", unit = "ratio", v = num(function(x) x$latino), ratio = TRUE),
+      list(label = "Lowest-income fifth of block groups", unit = "ratio", v = num(function(x) x$q1), ratio = TRUE)))
+  })
+  cs_fmt <- function(v) ifelse(is.na(v), "-", ifelse(abs(v) >= 100, fmt(signif(v, 3)), sig(v, 2)))
+  cs_rnd <- function(v) ifelse(abs(v) >= 100, signif(v, 3), signif(v, 2))            # compare sites on the figures as shown
+  output$cs_tab <- renderUI({
+    X <- cs_rows(); n <- length(X$sites)
+    cell <- function(r, j) {
+      if (!is.null(r$text)) return(tags$td(r$text[j]))
+      v <- r$v[j]; if (is.na(v)) return(tags$td(class = "text-muted", "-"))
+      q <- cs_rnd(r$v); low <- isTRUE(r$bar) && sum(!is.na(q)) > 1 && cs_rnd(v) == min(q, na.rm = TRUE) && max(q, na.rm = TRUE) > min(q, na.rm = TRUE)
+      mx <- max(r$v, na.rm = TRUE)
+      tags$td(span(style = "font-variant-numeric: tabular-nums;", cs_fmt(v)), if (low) span(class = "badge bg-success ms-1", "lowest"),
+              if (isTRUE(r$bar) && mx > 0) div(style = sprintf("height:5px;margin-top:3px;border-radius:2px;background:%s;width:%.0f%%;", if (low) "#18bc9c" else "#95a5a6", max(100 * v / mx, 1))),
+              if (isTRUE(r$ratio)) div(class = "small text-muted", if (v > 1.05) "more than average" else if (v < 0.95) "less than average" else "about average"))
+    }
+    tags$table(class = "table table-sm align-middle",
+      tags$thead(tags$tr(tags$th(""), lapply(X$sites, function(s) tags$th(style = sprintf("width:%d%%", floor(62 / n)), sprintf("%s: %s", LETTERS[s$k], s$name))))),
+      tags$tbody(lapply(X$rows, function(r) if (!is.null(r$head)) tags$tr(class = "table-light", tags$th(colspan = n + 1, r$head)) else
+        tags$tr(tags$td(style = if (isTRUE(r$sub)) "padding-left:1.5rem" else NULL, r$label, if (!is.null(r$unit)) div(class = "small text-muted", r$unit)), lapply(seq_len(n), function(j) cell(r, j))))))
+  })
+  output$cs_read <- renderUI({
+    X <- cs_rows(); req(sum(X$ok) > 1); nm <- vapply(X$sites, function(s) sprintf("%s (%s)", LETTERS[s$k], s$name), "")
+    pick <- c("Carbon dioxide", "Deaths from fine particles", "Consumed at the power plants", "People living inside that distance")
+    say <- c("carbon dioxide", "deaths from fine particles", "water consumed at power plants", "people inside the 45 dB(A) cooling-noise distance")
+    li <- lapply(seq_along(pick), function(k) { r <- Filter(function(r) identical(r$label, pick[k]), X$rows)[[1]]; v <- r$v
+      if (sum(!is.na(v)) < 2 || max(v, na.rm = TRUE) <= 0) return(NULL); lo <- which.min(v); hi <- which.max(v); if (cs_rnd(v[hi]) == cs_rnd(v[lo])) return(tags$li(sprintf("The sites do not differ in %s.", say[k])))
+      tags$li(HTML(sprintf("<b>%s</b>: lowest at %s, highest at %s%s.", paste0(toupper(substr(say[k], 1, 1)), substring(say[k], 2)), nm[lo], nm[hi],
+                           if (v[lo] > 0) sprintf(", %s times as much", sig(v[hi] / v[lo], 2)) else ""))) })
+    w <- vapply(Filter(function(r) isTRUE(r$bar) && is.null(r$sub), X$rows), function(r) { q <- cs_rnd(r$v); if (sum(!is.na(q)) > 1 && max(q, na.rm = TRUE) > min(q, na.rm = TRUE) && sum(q == min(q, na.rm = TRUE), na.rm = TRUE) == 1) which.min(q) else NA_integer_ }, 0L)
+    tb <- table(factor(w, levels = seq_along(nm)))
+    tagList(tags$ul(li), p(class = "small text-muted", sprintf("Of the %d measures where one site is clearly lowest, the lowest value falls at: %s.",
+                                                                sum(!is.na(w)), paste(sprintf("%s %d", LETTERS[seq_along(nm)], as.integer(tb)), collapse = ", "))))
+  })
+  output$cs_dl <- downloadHandler("compare_sites.csv", function(file) {
+    X <- cs_rows(); rows <- Filter(function(r) is.null(r$head), X$rows)
+    d <- data.frame(measure = vapply(rows, function(r) r$label, ""), unit = vapply(rows, function(r) nz(r$unit, ""), ""))
+    for (j in seq_along(X$sites)) d[[sprintf("%s: %s", LETTERS[j], X$sites[[j]]$name)]] <- vapply(rows, function(r) if (!is.null(r$text)) r$text[j] else as.character(signif(r$v[j], 4)), "")
+    utils::write.csv(d, file, row.names = FALSE)
+  })
+  output$cs_map <- renderLeaflet(leaflet() |> addProviderTiles(providers$CartoDB.Positron) |> fitBounds(-124.8, 24.5, -66.9, 49.4))
+  cs_ready <- reactiveVal(FALSE)
+  observeEvent(input$cs_map_bounds, cs_ready(TRUE), once = TRUE)
+  observe({
+    req(cs_ready()); S <- Filter(function(s) is.finite(s$lat) && is.finite(s$lon), cs_sites()); p <- leafletProxy("cs_map") |> clearGroup("cs"); req(length(S) > 0)
+    p |> addCircleMarkers(lng = vapply(S, function(s) s$lon, 0), lat = vapply(S, function(s) s$lat, 0), group = "cs", radius = 11, color = "#2c3e50", weight = 2, fillColor = "#ffffff", fillOpacity = 1,
+                          label = vapply(S, function(s) LETTERS[s$k], ""), labelOptions = labelOptions(noHide = TRUE, direction = "center", textOnly = TRUE, style = list("font-weight" = "bold")),
+                          popup = vapply(S, function(s) sprintf("%s: %s", LETTERS[s$k], s$name), ""))
+  })
+  observeEvent(input$cs_n, { n <- input$cs_n; ch <- setNames(seq_len(n), paste("Site", LETTERS[seq_len(n)]))
+    updateRadioButtons(session, "cs_click", choices = ch, selected = min(as.integer(nz(input$cs_click, 1)), n), inline = TRUE)
+    updateSelectInput(session, "cs_open", choices = ch, selected = min(as.integer(nz(input$cs_open, 1)), n)) })
+  observeEvent(input$cs_map_click, { k <- as.integer(nz(input$cs_click, 1)); c0 <- input$cs_map_click
+    updateNumericInput(session, paste0("cs_lat", k), value = round(c0$lat, 4)); updateNumericInput(session, paste0("cs_lon", k), value = round(c0$lng, 4)) })
+  observeEvent(input$cs_open_go, {
+    k <- as.integer(nz(input$cs_open, 1)); s <- cs_sites()[[min(k, length(cs_sites()))]]; req(is.finite(s$lat), is.finite(s$lon))
+    if (identical(input$loc_mode, "latlon")) { updateNumericInput(session, "lat", value = s$lat); updateNumericInput(session, "lon", value = s$lon) } else {
+      sent(c(s$lat, s$lon)); updateRadioButtons(session, "loc_mode", selected = "latlon") }
+    updateNumericInput(session, "mw", value = nz(input$cs_mw, 100)); updateSelectInput(session, "preset", selected = input$cs_preset)
+    updateRadioButtons(session, "scenario", selected = input$cs_scenario); updateSelectInput(session, "crf", selected = input$cs_crf)
+    nav_select("nav", "Explore a site")
+  })
+
   # ---- Noise at a site ------------------------------------------------------------------------------------
   ns <- reactive({
     n <- max(nz(input$ns_n, 0), 0); kw <- max(nz(input$ns_kw, 0), 0); heat <- max(nz(input$ns_heat, 0), 0); bar <- max(nz(input$ns_bar, 0), 0)
