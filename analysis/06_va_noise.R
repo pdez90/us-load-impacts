@@ -262,6 +262,9 @@ for (m in names(METHODS)) { cat(sprintf("levels: %s ...\n", METHODS[[m]]))
                                                  people_bld = if (HAVE_BLD) vapply(GROUPS, function(g) sum(grid_pts[[paste0("b_", g)]][inside]), 0) else NA_real_)
     }
   } }
+# levels on the receptor grid for the manuscript map (analysis/11_figures.R); headline method, central case
+fwrite(grid_pts[lev_cool >= 40 | lev_outage >= 40, .(x, y, lev_cool = round(lev_cool, 1), lev_outage = round(lev_outage, 1))], "build/va_noise_grid.csv")
+fwrite(G[, .(registration, x, y, total_ekw)], "build/va_noise_grid_sites.csv")
 people_all <- rbindlist(people)
 methods_tab <- people_all[group == "pop", .(method, method_label = METHODS[method], source, case, level_dba, people)]
 if (HAVE_BLD) methods_tab <- rbind(methods_tab[method != "hard_terrain_bldg"],          # with buildings, people are counted where the buildings are

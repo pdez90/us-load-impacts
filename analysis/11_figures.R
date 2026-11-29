@@ -87,8 +87,36 @@ draw("fig3_va_cases", 7.2, 3.4, function() {
          legend = c("Orellano et al. response", "Krewski et al. response (main)", "Krewski, 2012 chemistry"))
 })
 
-# ---- Figure 4: the noise map drawn by analysis/06 --------------------------------------------------------
-if (file.exists(file.path(OUT, "va_noise_map.png"))) { file.copy(file.path(OUT, "va_noise_map.png"), file.path(FIG, "fig4_va_noise_map.png"), overwrite = TRUE); cat("copied", file.path(FIG, "fig4_va_noise_map.png"), "\n") }
+# ---- Figure 4: modelled noise in Northern Virginia (levels saved by analysis/06) ----------------------------
+if (file.exists("build/va_noise_grid.csv")) {
+  suppressPackageStartupMessages(library(sf)); CRS_VA <- 3968; CELL <- 50
+  g <- read.csv("build/va_noise_grid.csv"); st <- read.csv("build/va_noise_grid_sites.csv")
+  bb <- st_bbox(st_transform(st_as_sfc(st_bbox(c(xmin = -77.75, ymin = 38.68, xmax = -77.33, ymax = 39.15), crs = 4326)), CRS_VA))
+  g <- g[g$x > bb[["xmin"]] & g$x < bb[["xmax"]] & g$y > bb[["ymin"]] & g$y < bb[["ymax"]], ]
+  xs <- seq(floor(bb[["xmin"]] / CELL), ceiling(bb[["xmax"]] / CELL)); ys <- seq(floor(bb[["ymin"]] / CELL), ceiling(bb[["ymax"]] / CELL))
+  toM <- function(v) { M <- matrix(NA_real_, length(xs), length(ys)); M[cbind(match(round(g$x / CELL), xs), match(round(g$y / CELL), ys))] <- v; M }
+  cty <- st_transform(readRDS("data/app_data.rds")$counties, CRS_VA); cty <- cty[substr(cty$fips, 1, 2) %in% c("51", "24", "11"), ]
+  places <- data.frame(name = c("Leesburg", "Ashburn", "Sterling", "Dulles Airport", "Chantilly", "Gainesville", "Manassas"),
+                       lon = c(-77.5636, -77.4874, -77.4286, -77.4565, -77.4311, -77.6139, -77.4753), lat = c(39.1157, 39.0438, 39.0062, 38.9531, 38.8943, 38.7957, 38.7509))
+  pl <- st_coordinates(st_transform(st_as_sf(places, coords = c("lon", "lat"), crs = 4326), CRS_VA))
+  brk <- c(45, 50, 55, 60, 65, 200); pal <- c("#fde3cf", "#f9bf96", "#f2915c", "#d95a3a", "#a3232b")       # one hue, light to dark
+  draw("fig4_va_noise_map", 7.2, 5.0, function() {
+    layout(matrix(c(1, 2, 3, 3), 2, byrow = TRUE), heights = c(1, 0.12)); par(mar = c(0.3, 0.3, 1.6, 0.3))
+    for (v in c("lev_cool", "lev_outage")) {
+      plot(NA, xlim = bb[c("xmin", "xmax")], ylim = bb[c("ymin", "ymax")], asp = 1, axes = FALSE, xlab = "", ylab = "", xaxs = "i", yaxs = "i")
+      u <- par("usr"); rect(u[1], u[3], u[2], u[4], col = "#f7f7f5", border = NA)
+      image(xs * CELL, ys * CELL, toM(g[[v]]), breaks = brk, col = pal, add = TRUE, useRaster = TRUE)
+      plot(st_geometry(cty), add = TRUE, border = "#8a8a8a", lwd = 0.7)
+      points(st$x, st$y, pch = 16, cex = 0.28, col = INK)
+      text(pl[, 1], pl[, 2], places$name, cex = 0.62, col = INK, font = 3, pos = 4, offset = 0.25)
+      x0 <- u[1] + 1500; y0 <- u[3] + 1500; segments(x0, y0, x0 + 5000, y0, lwd = 2, col = INK); text(x0 + 2500, y0, "5 km", pos = 3, cex = 0.62, col = INK)
+      box(col = "#c9c9c9")
+      title(c(lev_cool = "a  Cooling equipment, running continuously", lev_outage = "b  Outage: every generator running")[[v]], adj = 0, cex.main = 0.85, font.main = 2)
+    }
+    par(mar = c(0, 0, 0, 0)); plot.new()
+    legend("center", horiz = TRUE, bty = "n", fill = pal, border = NA, legend = c("45-50", "50-55", "55-60", "60-65", "65 or more"), title = "Modelled level, dB(A)", cex = 0.72, text.col = INK, title.col = INK)
+  })
+} else cat("build/va_noise_grid.csv not found: run analysis/06_va_noise.R first; fig4 not drawn\n")
 
 # ---- Figure 5: noise, people inside 45 dB(A) of cooling, by what is assumed about the ground ---------------
 M <- read.csv(file.path(OUT, "va_noise_methods.csv")); M <- M[M$source == "cool" & M$level_dba == 45, ]
