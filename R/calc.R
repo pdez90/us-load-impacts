@@ -285,6 +285,13 @@ NOISE_REF_KW <- 2500
 NOISE_H <- c(gen = 3, cool = 15, rec = 1.5)              # source and receiver heights, m
 NOISE_ALPHA <- c(gen = 1.9e-3, cool = 1.0e-3)            # air absorption, dB/m (500 Hz and 250 Hz, 10 C, 70% RH)
 noise_lw_gen <- function(kw, lp7) lp7 + 20 * log10(7) + 8 + 10 * log10(kw / NOISE_REF_KW)   # sound power from the 7 m level
+# Edition: ISO 9613-2:1996 throughout. Checked on 29 Nov 2026 against a public copy of the 1996 text and two independent
+# restatements: Table 3 with a'(h) to d'(h) and q; eq. (10) and (11); eq. (12) A_bar = D_z - A_gr > 0; eq. (14)
+# D_z = 10 lg[3 + (C2 / lambda) C3 z K_met] with C2 = 20, C3 = 1, at most 20 dB; eq. (18) K_met; Table 2; A.3 A_hous.
+# Deliberate departures: (1, cautious) with a barrier the standard's A_gr terms cancel, leaving D_z alone; for hard
+# ground (A_gr < 0) that removes the ground reflection, and here the reflection is kept (noise_abar subtracts only a
+# positive A_gr); (2, a simplification) one ground factor G serves the source, middle and receiver regions. The 2024 edition changes D_z
+# and K_met and is not implemented.
 # Ground. "soft": porous ground (grass, fields, woods), ISO 9613-2's alternative A-weighted method (eq. 10), which takes
 # sound away. "hard": pavement, water, ice or packed ground (G = 0 in the general method, Table 3), which absorbs nothing
 # and reflects: A_gr = -3 - 3q in every band, q = 1 - 30 (hs + hr) / d beyond that distance and 0 inside it. Hard ground is
@@ -341,7 +348,8 @@ noise_abar <- function(d, hs, hr, dw, H, freq, ground = "soft") {
 #' (field-incidence mass law, TL = 20 log10(m f) - 47), never less than ISO 9613-2's 10 kg/m2.
 noise_wall_density <- function(dz, freq) pmax(10, 10^((dz + 10 + 47) / 20) / freq)
 NOISE_FREQ <- c(gen = 500, cool = 250, hum = 63)        # representative frequencies, Hz (as for air absorption); 63 Hz for low-frequency hum
-# Octave bands for the wall calculation. A-weighting and air absorption (dB/km at 10 C, 70% RH) from ISO 9613-2, Table 2.
+# Octave bands for the wall calculation. Air absorption (dB/km at 10 C, 70% RH) from ISO 9613-2:1996, Table 2; the
+# A-weighting corrections are the standard ones for octave bands (IEC 61672-1).
 NOISE_BANDS <- c(63, 125, 250, 500, 1000, 2000, 4000, 8000)
 NOISE_AWT <- c(-26.2, -16.1, -8.6, -3.2, 0, 1.2, 1.0, -1.1)
 NOISE_ALPHA_BAND <- c(0.1, 0.4, 1.0, 1.9, 3.7, 9.7, 32.8, 117)

@@ -187,6 +187,9 @@ two further rows are reported beside the headline. The headline itself does not 
 - **Rows of buildings as screens.** ISO 9613-2 Annex A (informative): A_hous = 0.1 x B x d_b dB, capped at 10 dB,
   where B is the share of ground covered by buildings and d_b the path length through them. B is taken on the 50 m
   grid along each of 36 directions and counted only beyond 150 m from the site, so the site's own buildings are not
-  credited. [Formula written from memory of the standard; check before citing.] It is a statistical allowance for
+  credited. The formula and the 10 dB cap were checked against ISO 9613-2:1996, A.3. The standard also sets the ground term to
+  zero inside a built-up area; this analysis keeps the hard-ground reflection (3 to 6 dB) there, so it credits buildings
+  with less than the standard would. The standard's own note says levels at individual positions can differ by up to
+  10 dB from this average. It is a statistical allowance for
   built-up areas, not a calculation for particular buildings, and it is not cautious: a home with a clear view of the
   site gets the same reduction as one behind three rows of houses.
