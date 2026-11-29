@@ -10,7 +10,7 @@
 #        fractracker_data_centers.csv       (optional: scripts/01f_download_fractracker.py)
 #      data-raw/harvard/data_BA_level.csv   (reference total)
 #      data-raw/egrid2023_subregions/, data/app_data.rds
-# Out: analysis/output/datasets_sites.csv       every site, harmonised, with its impacts
+# Out: analysis/output/datasets_sites.csv       every site, harmonised, with its impacts (FracTracker rows left out: non-commercial terms)
 #      analysis/output/datasets_summary.csv     one row per dataset x status x mix
 #      analysis/output/datasets_overlap.csv     share of each dataset's sites found in another
 #      analysis/output/datasets_summary.txt, datasets_compare.png, datasets_map.png
@@ -173,7 +173,10 @@ for (m in c("avg", "nb")) {
   S[, (paste0("deaths_", m)) := twh * get(paste0("deaths_per_twh_", m))]
   S[, (paste0("water_ML_", m)) := twh * 1e6 * get(paste0("wcons_l_mwh_", m)) / 1e6]
 }
-fwrite(S[order(dataset, status, -mw)], file.path(OUT, "datasets_sites.csv"))
+# Site-level rows are published only for inventories whose terms allow open redistribution. FracTracker shares its
+# tracker for non-commercial use with credit, so its rows stay out of the public file; its totals are in the summaries.
+NO_SITE_ROWS <- c("FracTracker Data Centers Tracker")
+fwrite(S[!dataset %in% NO_SITE_ROWS][order(dataset, status, -mw)], file.path(OUT, "datasets_sites.csv"))
 
 # ---- summary --------------------------------------------------------------------------------------
 sm <- S[, .(sites = .N, sites_with_mw = sum(!is.na(mw)), states = uniqueN(subrgn), gw = sum(mw, na.rm = TRUE) / 1e3, twh = sum(twh, na.rm = TRUE),
