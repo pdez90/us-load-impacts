@@ -219,3 +219,24 @@ test_that("hard ground is louder than soft ground and follows ISO 9613-2 Table 3
   expect_equal(noise_abar(300, 3, 1.5, 15, 8, 500, "hard"), noise_barrier(300, 3, 1.5, 15, 8, 500))
   expect_true(noise_abar_a(300, 3, 1.5, 15, 8, NOISE_SPEC$gen$central, "hard") >= noise_abar_a(300, 3, 1.5, 15, 8, NOISE_SPEC$gen$central))
 })
+
+test_that("the general ground method reduces to hard ground at G = 0 and absorbs more as G rises", {
+  d <- c(50, 300, 1500); sp <- NOISE_SPEC$gen$central
+  expect_equal(noise_ground(d, 3, 1.5, 0, sp), noise_ground(d, 3, 1.5, "hard"), tolerance = 1e-9)
+  expect_true(all(noise_agr_bands(d, 3, 1.5, 0) == -3 - 3 * pmax(0, 1 - 30 * 4.5 / d)))
+  g <- sapply(c(0, 0.5, 1), function(G) noise_ground(300, 3, 1.5, G, sp)); expect_true(all(diff(g) < 0))
+  expect_equal(noise_agr_bands(300, 3, 1.5, 1)[1, 6:8], c(0, 0, 0))                # porous ground: no effect at 2 kHz and above
+  expect_true(noise_dist(110, 45, 15, 1e-3, ground = 0.5, spec = NOISE_SPEC$cool$central) < noise_dist(110, 45, 15, 1e-3, ground = "hard"))
+  expect_equal(noise_abar(300, 3, 1.5, 15, 8, 500, 0), noise_barrier(300, 3, 1.5, 15, 8, 500))
+  expect_true(noise_abar(300, 3, 1.5, 15, 8, 500, 1) <= noise_barrier(300, 3, 1.5, 15, 8, 500))
+})
+test_that("people from block groups: overlap of circles, and shares of a block group", {
+  expect_equal(circle_overlap(0, 1, 2), pi); expect_equal(circle_overlap(5, 1, 2), 0)
+  expect_equal(circle_overlap(1, 1, 1), 2 * pi / 3 - sqrt(3) / 2, tolerance = 1e-9)
+  xy <- sf::st_coordinates(sf::st_transform(sf::st_sfc(sf::st_point(c(-77.5, 39)), crs = 4326), LCC_PROJ))
+  pts <- list(x = c(xy[1], xy[1] + 5000), y = c(xy[2], xy[2]), pop = c(1000, 500), rad = c(1000, 500))
+  expect_equal(noise_people_bg(pts, -77.5, 39, 500), 250)                         # a quarter of the first disc's area
+  expect_equal(noise_people_bg(pts, -77.5, 39, 2000), 1000)
+  expect_equal(noise_people_bg(pts, -77.5, 39, 10000), 1500)
+  expect_equal(noise_people_bg(NULL, -77.5, 39, 0), 0)
+})

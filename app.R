@@ -21,6 +21,12 @@ OG_FILE <- file.path(dirname(DATA_FILE), "onsite_groups.rds")  # written by 04 a
 if (!is.null(app) && file.exists(OG_FILE)) app$og <- readRDS(OG_FILE)
 VA_FILE <- file.path(dirname(DATA_FILE), "va_permits.rds")      # written by analysis/06_va_noise.R (after 05)
 va <- if (file.exists(VA_FILE)) readRDS(VA_FILE) else NULL
+BG_FILE <- file.path(dirname(DATA_FILE), "bg_points.rds")     # written by scripts/15_bg_points.R: block-group population points
+bgp <- if (file.exists(BG_FILE)) readRDS(BG_FILE) else NULL
+PEOPLE_NOTE <- if (!is.null(bgp)) paste("People: American Community Survey 2019-2023 population of census block groups (2023 boundaries). Each block group's people are spread evenly over a disc of its land area,",
+                                        "so where a ring is smaller than the block group the count is approximate.") else
+  paste("People: a rough count from the population of the air model's grid cells (census counts of about 2010; cells of 1 km in cities and up to 48 km elsewhere), with people spread evenly inside each cell.",
+        "Where a ring is smaller than the cell it sits in, treat the count as an order of magnitude.")
 REPO <- "https://github.com/pdez90/us-load-impacts/blob/main/"
 MAX_CELLS <- 15000        # most grid cells drawn at once; beyond this the map stays on counties
 
@@ -273,7 +279,7 @@ st_ui <- function() {
       tags$li("Whether a particular project meets the law. That takes the permit application's own modelling, with the real stacks, buildings, terrain and weather."),
       tags$li("What happens hour by hour. Results are annual averages, and the grid figures describe the power system of the data year, not the plants that will be built or retired later."),
       tags$li("Effects it does not model: ozone, pollution within a few hundred metres of the engines (except the Virginia near-site runs), electricity bills, land, jobs, and the making of the equipment."),
-      tags$li("An exact answer. The air model is a reduced one built for speed, its chemistry describes 2005 conditions, and the population counts in its grid date from about 2010. The Methods page lists the known weaknesses.")),
+      tags$li("An exact answer. The air model is a reduced one built for speed, its chemistry describes 2005 conditions, and the population in its grid dates from about 2010 (the Explore page also gives deaths with 2019\u20132023 population). The Methods page lists the known weaknesses.")),
     h4(class = "mt-4", "Where the numbers come from"),
     p("Power plants and their emissions: EPA eGRID2023. Air pollution and health: the InMAP Source-Receptor Matrix, a published reduced model of how emissions become fine particles across the United States.",
       "Population groups: American Community Survey 2019–2023. Virginia permits: documents of the Virginia Department of Environmental Quality. Noise: the ISO 9613-2 method with published equipment sound levels.",
@@ -299,8 +305,16 @@ ns_ui <- function() {
       conditionalPanel("input.ns_chl == 'custom'", numericInput("ns_lwmw", "Sound power per MW of heat, dB(A)", 95, step = 1)),
       h6("Levels and site"),
       layout_columns(col_widths = c(6, 6), numericInput("ns_t1", "Higher level, dB(A)", 55, step = 1), numericInput("ns_t2", "Lower level, dB(A)", 45, step = 1)),
-      radioButtons("ns_ground", "Ground between the site and the listener", c("Hard: pavement, water, ice, packed soil (cautious)" = "hard", "Soft: grass, fields, woods" = "soft"), selected = "hard"),
-      helpText("Hard ground reflects sound and absorbs none, so it gives the highest levels. Use it unless the whole path is vegetated. The Virginia page was built with soft ground."),
+      radioButtons("ns_ground", "Ground between the site and the listener", c("Hard: pavement, water, ice, packed soil (cautious)" = "hard", "Part hard, part soft" = "mixed", "Soft: grass, fields, woods (simplified method)" = "soft"), selected = "hard"),
+      conditionalPanel("input.ns_ground == 'mixed'", sliderInput("ns_G", "Share of the path that is soft ground (%)", min = 0, max = 100, value = 50, step = 5)),
+      helpText("Hard ground reflects sound and absorbs none, so it gives the highest levels. Use it unless you know the path is vegetated. The Virginia page was built with the soft, simplified method."),
+      h6("Assumptions you can switch"),
+      checkboxInput("ns_refl", "A building wall stands close behind the equipment (+3 dB)", FALSE),
+      numericInput("ns_tone", "Penalty for tones or hum, dB", 0, min = 0, max = 10, step = 1),
+      helpText("Added to every level, as some noise rules do when the sound has a clear tone or a low-frequency hum. 0 reports the level as it would be measured."),
+      sliderInput("ns_units", "Cooling units running (%)", min = 10, max = 100, value = 100, step = 5),
+      sliderInput("ns_fan", "Cooling fan speed (% of full)", min = 40, max = 100, value = 100, step = 5),
+      helpText("100 and 100 is every unit at full speed, the loudest case. Fewer units change the level by 10 log10(share); slower fans by 50 log10(speed), the usual fan law, which holds only where fans and not compressors set the level."),
       numericInput("ns_bar", "Loss from walls or buildings (dB)", 0, min = 0, max = 30, step = 1),
       helpText("0 means open ground. Walls and buildings in the way commonly cut 5 to 15 dB. Applied to every source."),
       layout_columns(col_widths = c(4, 4, 4), numericInput("ns_hg", "Engine height (m)", NOISE_H[["gen"]], min = 0, step = 1), numericInput("ns_hc", "Cooling height (m)", NOISE_H[["cool"]], min = 0, step = 1),
@@ -321,21 +335,21 @@ ns_ui <- function() {
       tags$table(class = "table table-sm",
         tags$thead(tags$tr(tags$th(style = "width:42%", "Assumption"), tags$th("Effect on the result"))),
         tags$tbody(
-          tags$tr(tags$td(strong("Ground: "), "hard by default. No land-cover data are read; you choose hard or soft."), tags$td("Cautious. Hard ground gives the highest level the standard allows over flat ground, about 2 to 8 dB above soft ground, which roughly doubles the distances.")),
+          tags$tr(tags$td(strong("Ground: "), "hard by default. No land-cover data are read; you choose hard, soft, or a share of each."), tags$td("Cautious. Hard ground gives the highest level the standard allows over flat ground, about 2 to 8 dB above soft ground, which roughly doubles the distances.")),
           tags$tr(tags$td(strong("Terrain: "), "flat, with a clear line of sight. No elevation data are read."), tags$td("Cautious where hills, berms or cuttings stand between the site and homes, which would lower the level. With hard ground, a home on higher ground looking down on the site is covered too. Not covered: a slope or cliff behind the site that reflects sound back.")),
           tags$tr(tags$td(strong("Buildings and trees: "), "none in the way, unless you enter a loss or a wall."), tags$td("Cautious. The site's own buildings and rows of houses are ignored as screens.")),
           tags$tr(tags$td(strong("Weather: "), "every listener is downwind, or under a mild night-time temperature inversion, all the time."), tags$td("Cautious for the long-term average, since the wind does not blow towards every home at once. Strong inversions, or sound carried over water, can exceed it on some nights.")),
           tags$tr(tags$td(strong("Air: "), "10 \u00b0C and 70% humidity."), tags$td("Close to neutral. Absorption by air changes with temperature and humidity, mostly at high frequencies.")),
           tags$tr(tags$td(strong("Load: "), "engines at full load; all chillers and fans at full speed."), tags$td("Cautious for cooling, which runs below full speed on cool nights.")),
           tags$tr(tags$td(strong("Equipment at one point: "), "all engines and chillers at the centre of the site."), tags$td("Mixed. Too high within about 150 m of the centre; but homes beside one edge of a large campus are nearer to some equipment than the distance from the centre suggests. Measure from the nearest equipment.")),
-          tags$tr(tags$td(strong("Reflections from the site's buildings: "), "not included."), tags$td("Not cautious. A wall close behind the equipment can add up to 3 dB towards the other side.")),
-          tags$tr(tags$td(strong("Character of the sound: "), "only the A-weighted total is reported."), tags$td("Not cautious. Tones and low-frequency hum are more disturbing than the dB(A) figure shows. Some noise rules add a penalty for them; none is added here.")),
+          tags$tr(tags$td(strong("Reflections from the site's buildings: "), "not included unless you tick the box."), tags$td("Not cautious when off. A wall close behind the equipment can add up to 3 dB towards the other side; the switch adds the full 3 dB.")),
+          tags$tr(tags$td(strong("Character of the sound: "), "only the A-weighted total is reported."), tags$td("Not cautious at 0. Tones and low-frequency hum are more disturbing than the dB(A) figure shows. Some noise rules add a penalty for them; enter one to see its effect.")),
           tags$tr(tags$td(strong("Other noise: "), "the site alone, with no traffic or neighbouring sites."), tags$td("Not cautious where several sites stand together. The Virginia page adds neighbouring sites.")),
-          tags$tr(tags$td(strong("People: "), "census counts of about 2010 from the air model's grid."), tags$td("Not cautious where homes have been built since.")))),
+          if (!is.null(bgp)) tags$tr(tags$td(strong("People: "), "American Community Survey 2019\u20132023, by census block group."), tags$td("Close to neutral. People are spread evenly within each block group, so counts inside small rings are approximate."))
+          else tags$tr(tags$td(strong("People: "), "census counts of about 2010 from the air model's grid."), tags$td("Not cautious where homes have been built since.")))),
       helpText("Using measured land cover and elevation takes a full noise study: the general method of ISO 9613-2 in a noise-mapping program, with a terrain model and the real layout. This page is meant to show whether such a study is warranted.")),
     table_card("Summary", tableOutput("ns_tab"),
-      helpText("People: a rough count from the population of the air model's grid cells (census counts of about 2010; cells of 1 km in cities and up to 48 km elsewhere), with people spread evenly inside each cell.",
-               "Where a ring is smaller than the cell it sits in, treat the count as an order of magnitude. The Virginia page uses census block groups and adds neighbouring sites together.")),
+      helpText(PEOPLE_NOTE, "The Virginia page uses census block groups and adds neighbouring sites together.")),
     card(card_header("Would a wall help?"),
       p(class = "small text-muted", style = "max-width: 900px", "A wall works by forcing sound to bend over its top. What matters is how much longer that path is than the straight line, so a wall does most when it is tall and close to the equipment (or close to the listener), and nothing once the listener can see over it. Thickness matters only up to the point where less sound comes through the wall than over it."),
       layout_columns(fill = FALSE, col_widths = breakpoints(sm = c(6, 6, 6, 6, 12), xl = c(2, 2, 2, 2, 4)),
@@ -361,6 +375,8 @@ ns_ui <- function() {
         tags$li(f("<b>A<sub>gr</sub></b> = max(0, 4.8 &minus; (2 h<sub>m</sub> / d)(17 + 300 / d)): absorption by the ground, where h<sub>m</sub> is the average of the source and listener heights. It is zero close in and approaches 4.8 dB far away.")),
         tags$li(f("<b>D<sub>&Omega;</sub></b> = 10 log<sub>10</sub>(1 + (d&sup2; + (h<sub>s</sub> &minus; h<sub>r</sub>)&sup2;) / (d&sup2; + (h<sub>s</sub> + h<sub>r</sub>)&sup2;)): sound reflected off the ground, close to +3 dB beyond a few tens of metres.")),
         tags$li(f("<b>Hard ground</b> (the default here): the ground absorbs nothing, so A<sub>gr</sub> = 0, and the reflection term becomes 3 + 3q dB, with q = 1 &minus; 30 (h<sub>s</sub> + h<sub>r</sub>) / d beyond that distance and 0 inside it. This is ISO 9613-2's general method with ground factor G = 0, and it is the same in every frequency band. It adds 3 dB near the site and up to 6 dB far away. With a wall, the reflection is kept and nothing is subtracted from the wall's loss.")),
+        tags$li(f("<b>Part hard, part soft</b>: the same general method with G set to the soft share. Ground attenuation is worked out in each of eight octave bands (ISO 9613-2, Table 3) and combined using the equipment's published spectrum, so the result depends on the source: low-pitched sound is absorbed least.")),
+        tags$li(f("<b>Switches</b>: a wall close behind the equipment adds 3 dB (one reflection of equal strength); the penalty for tones is added as entered; cooling units running change the sound power by 10 log<sub>10</sub>(share), and fan speed by 50 log<sub>10</sub>(speed).")),
         tags$li(f("<b>A<sub>bar</sub></b>: the loss from walls or buildings. Either the figure you enter, or the wall described in the wall section (item 4). The Virginia page uses 0."))),
       p("Sources are added on an energy basis: two sources of equal level give 3 dB more than one, and a source 10 dB below another adds less than half a decibel."),
       p(strong("3. With the numbers entered.")), uiOutput("ns_worked"),
@@ -621,7 +637,8 @@ server <- function(input, output, session) {
   output$vb_deaths_sub <- renderText({ t <- res()$totals
     paste0(sprintf("$%s million/yr at the chosen VSL; mean increment %s ng/m3 across the US population",
                    sig(t$deaths * nz(input$vsl, 0), 2), sig(t$pw_ugm3 * 1e3, 2)),
-           if (t$genset_mwh > 0) sprintf("; %s of the deaths from backup generators (%s MWh/yr)", sig(t$genset_deaths, 2), fmt(t$genset_mwh)) else "") })
+           if (t$genset_mwh > 0) sprintf("; %s of the deaths from backup generators (%s MWh/yr)", sig(t$genset_deaths, 2), fmt(t$genset_mwh)) else "",
+           { g <- res()$ses; if (!is.null(g) && is.finite(g$deaths[1]) && t$deaths > 0) sprintf(". Population: the air model's own, about 2010. With 2019-2023 population: %s deaths", sig(g$deaths[1], 2)) else ". Population: the air model's own, about 2010" }) })
   output$vb_water <- renderText({ t <- res()$totals; sprintf("%s ML/yr", sig(t$water_site_ML + t$water_gen_cons_ML, 3)) })
   output$vb_water_sub <- renderText({ t <- res()$totals
     sprintf("%s on site, %s at power plants%s (1 ML = 264,000 US gal)", sig(t$water_site_ML, 3), sig(t$water_gen_cons_ML, 3),
@@ -1090,17 +1107,20 @@ server <- function(input, output, session) {
     n <- max(nz(input$ns_n, 0), 0); kw <- max(nz(input$ns_kw, 0), 0); heat <- max(nz(input$ns_heat, 0), 0); bar <- max(nz(input$ns_bar, 0), 0)
     enc <- nz(input$ns_enc, "central"); chl <- nz(input$ns_chl, "central")
     lp7 <- if (enc == "custom") nz(input$ns_lp7, 79) else NOISE_GEN[[enc]]$lp7; lwmw <- if (chl == "custom") nz(input$ns_lwmw, 95) else NOISE_COOL[[chl]]$lw_mw
+    units <- min(max(nz(input$ns_units, 100), 1), 100) / 100; fan <- min(max(nz(input$ns_fan, 100), 1), 100) / 100; part <- 10 * log10(units) + 50 * log10(fan)
+    gr <- nz(input$ns_ground, "hard"); ground <- if (gr == "mixed") nz(input$ns_G, 50) / 100 else gr
+    refl <- if (isTRUE(input$ns_refl)) 3 else 0; tone <- max(nz(input$ns_tone, 0), 0)
     once <- max(min(nz(input$ns_at_once, 1), max(n, 1)), 1); lw1 <- noise_lw_gen(max(kw, 1), lp7); gen <- n > 0 && kw > 0
     s <- data.frame(source = c(sprintf("Generator test (%d engine%s)", once, if (once == 1) "" else "s"), sprintf("Outage: all %s engines", fmt(n)), "Cooling equipment"),
-                    lw = c(if (gen) lw1 + 10 * log10(once) else NA, if (gen) lw1 + 10 * log10(n) else NA, if (heat > 0) lwmw + 10 * log10(heat) else NA),
+                    lw = c(if (gen) lw1 + 10 * log10(once) else NA, if (gen) lw1 + 10 * log10(n) else NA, if (heat > 0) lwmw + 10 * log10(heat) + part else NA),
                     hs = c(nz(input$ns_hg, 3), nz(input$ns_hg, 3), nz(input$ns_hc, 15)), alpha = unname(NOISE_ALPHA[c("gen", "gen", "cool")]))
-    list(s = s, bar = bar, spec = list(noise_spec("gen", enc), noise_spec("gen", enc), noise_spec("cool", chl)), hr = nz(input$ns_hr, 1.5), ground = nz(input$ns_ground, "hard"), lp7 = lp7, lwmw = lwmw, lw1 = lw1, n = n, kw = kw, heat = heat, once = once,
+    list(s = s, bar = bar, spec = list(noise_spec("gen", enc), noise_spec("gen", enc), noise_spec("cool", chl)), hr = nz(input$ns_hr, 1.5), ground = ground, part = part, refl = refl, tone = tone, add = refl + tone, lp7 = lp7, lwmw = lwmw, lw1 = lw1, n = n, kw = kw, heat = heat, once = once,
          t = sort(c(nz(input$ns_t1, 55), nz(input$ns_t2, 45)), decreasing = TRUE), lat = nz(input$ns_lat, 39.0438), lon = nz(input$ns_lon, -77.4874))
   })
   ns_wall <- reactive(list(on = isTRUE(input$ns_w_on), H = max(nz(input$ns_w_h, 0), 0), dw = c(rep(max(nz(input$ns_w_dg, 15), 1), 2), max(nz(input$ns_w_dc, 30), 1)),
                            d = max(nz(input$ns_w_d, 300), 10)))
   ns_level <- function(x, i, d, wall = ns_wall()) if (i == 4) 10 * log10(rowSums(cbind(10^(ns_level(x, 2, d, wall) / 10), 10^(ns_level(x, 3, d, wall) / 10)), na.rm = TRUE)) else
-    noise_lp(x$s$lw[i], d, x$s$hs[i], x$s$alpha[i], x$hr, x$ground) - x$bar - (if (wall$on) noise_abar_a(d, x$s$hs[i], x$hr, wall$dw[i], wall$H, x$spec[[i]], x$ground) else 0)
+    noise_lp(x$s$lw[i], d, x$s$hs[i], x$s$alpha[i], x$hr, x$ground, x$spec[[i]]) - x$bar + x$add - (if (wall$on) noise_abar_a(d, x$s$hs[i], x$hr, wall$dw[i], wall$H, x$spec[[i]], x$ground) else 0)
   NS_GRID <- 10^seq(0, log10(20000), length.out = 800)
   ns_reach <- function(x, i, level) {                         # farthest distance at which the level is still reached
     L <- ns_level(x, i, NS_GRID); if (!any(is.finite(L))) return(NA_real_)
@@ -1118,7 +1138,7 @@ server <- function(input, output, session) {
   })
   output$ns_tab <- renderTable({
     x <- ns(); d <- ns_d(); lab <- c(x$s$source, "Outage and cooling together")
-    ppl <- function(r) vapply(r, function(v) if (is.na(v)) NA_real_ else if (v >= 20000) NA_real_ else noise_people(app, x$lon, x$lat, v), 0)
+    ppl <- function(r) vapply(r, function(v) if (is.na(v)) NA_real_ else if (v >= 20000) NA_real_ else if (!is.null(bgp)) noise_people_bg(bgp, x$lon, x$lat, v) else noise_people(app, x$lon, x$lat, v), 0)
     lv <- function(i, dd) { v <- ns_level(x, i, dd); if (is.finite(v)) sprintf("%.0f", v) else "-" }
     out <- data.frame(Source = lab, `Sound power, dB(A)` = c(ifelse(is.na(x$s$lw), "-", sprintf("%.0f", x$s$lw)), "-"),
                `At 100 m` = sapply(1:4, lv, 100), `At 500 m` = sapply(1:4, lv, 500), `At 1 km` = sapply(1:4, lv, 1000), check.names = FALSE)
@@ -1179,13 +1199,14 @@ server <- function(input, output, session) {
   }, res = 96)
   output$ns_worked <- renderUI({
     x <- ns(); i <- if (x$heat > 0) 3 else 2; req(is.finite(x$s$lw[i])); d <- 500; hs <- x$s$hs[i]; a <- x$s$alpha[i]
-    adiv <- 20 * log10(d) + 11; hard <- x$ground == "hard"
-    agr <- if (hard) 0 else max(0, 4.8 - (2 * (hs + x$hr) / 2 / d) * (17 + 300 / d)); dom <- if (hard) noise_ground(d, hs, x$hr, "hard") else 10 * log10(1 + (d^2 + (hs - x$hr)^2) / (d^2 + (hs + x$hr)^2))
+    adiv <- 20 * log10(d) + 11; hard <- !identical(x$ground, "soft")
+    agr <- if (hard) 0 else max(0, 4.8 - (2 * (hs + x$hr) / 2 / d) * (17 + 300 / d)); dom <- if (hard) noise_ground(d, hs, x$hr, x$ground, x$spec[[i]]) else 10 * log10(1 + (d^2 + (hs - x$hr)^2) / (d^2 + (hs + x$hr)^2))
     g <- if (x$n > 0 && x$kw > 0) p(HTML(sprintf("One engine: %g dB(A) at 7 m + 16.9 + 8 %s %.1f (rating %s kW) = <b>%.1f dB(A)</b> of sound power. In a test with %d running: %.1f. With all %s running: %.1f.",
                  x$lp7, if (x$kw >= 2500) "+" else "&minus;", abs(10 * log10(max(x$kw, 1) / 2500)), fmt(x$kw), x$lw1, x$once, x$s$lw[1], fmt(x$n), x$s$lw[2])))
-    cc <- if (x$heat > 0) p(HTML(sprintf("Cooling: %g dB(A) per MW + 10 log<sub>10</sub>(%g MW) = %g + %.1f = <b>%.1f dB(A)</b> of sound power.", x$lwmw, x$heat, x$lwmw, 10 * log10(x$heat), x$s$lw[3])))
-    tagList(g, cc, p(HTML(sprintf("%s at 500 m: %.1f + %.1f (ground reflection) &minus; %.1f (spreading) &minus; %.1f (air) &minus; %.1f (ground absorption) &minus; %g (walls) = <b>%.0f dB(A)</b>.",
-                                  c("", "Every engine", "Cooling")[i], x$s$lw[i], dom, adiv, a * d, agr, x$bar, x$s$lw[i] + dom - adiv - a * d - agr - x$bar))))
+    cc <- if (x$heat > 0) p(HTML(sprintf("Cooling: %g dB(A) per MW + 10 log<sub>10</sub>(%g MW) = %g + %.1f%s = <b>%.1f dB(A)</b> of sound power.", x$lwmw, x$heat, x$lwmw, 10 * log10(x$heat), if (x$part < 0) sprintf(" &minus; %.1f (units and fan speed)", -x$part) else "", x$s$lw[3])))
+    tagList(g, cc, p(HTML(sprintf("%s at 500 m: %.1f %+.1f (%s) &minus; %.1f (spreading) &minus; %.1f (air) &minus; %.1f (ground absorption) &minus; %g (walls) + %g (wall behind) + %g (penalty) = <b>%.0f dB(A)</b>.",
+                                  c("", "Every engine", "Cooling")[i], x$s$lw[i], dom, if (is.numeric(x$ground)) "ground, reflection less absorption over the octave bands" else "ground reflection",
+                                  adiv, a * d, agr, x$bar, x$refl, x$tone, x$s$lw[i] + dom - adiv - a * d - agr - x$bar + x$add))))
   })
 
 }

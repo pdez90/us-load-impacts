@@ -289,11 +289,32 @@ noise_lw_gen <- function(kw, lp7) lp7 + 20 * log10(7) + 8 + 10 * log10(kw / NOIS
 # sound away. "hard": pavement, water, ice or packed ground (G = 0 in the general method, Table 3), which absorbs nothing
 # and reflects: A_gr = -3 - 3q in every band, q = 1 - 30 (hs + hr) / d beyond that distance and 0 inside it. Hard ground is
 # the cautious choice: it gives the highest levels the standard allows for flat ground.
+# A number between 0 and 1 is the ground factor G of the general method: the share of the path that is porous ground.
 noise_agr <- function(d, hs, hr = NOISE_H[["rec"]], ground = "soft")                          # ground attenuation, dB (0 for hard ground: see noise_ground)
-  if (ground == "hard") 0 * d else pmax(0, 4.8 - (2 * (hs + hr) / 2 / pmax(d, 1)) * (17 + 300 / pmax(d, 1)))
+  if (!identical(ground, "soft")) 0 * d else pmax(0, 4.8 - (2 * (hs + hr) / 2 / pmax(d, 1)) * (17 + 300 / pmax(d, 1)))
+#' ISO 9613-2 general method (section 7.3.1, Table 3): ground attenuation in the eight octave bands, for ground factor G
+#' (0 hard, 1 porous) taken as the same near the source, in the middle and near the listener. Negative values are a gain.
+#' @return matrix, one row per distance, one column per band of NOISE_BANDS
+noise_agr_bands <- function(d, hs, hr, G) {
+  d <- pmax(d, 1); G <- min(max(G, 0), 1); k <- 1 - exp(-d / 50)
+  region <- function(h) cbind(-1.5,
+    -1.5 + G * (1.5 + 3.0 * exp(-0.12 * (h - 5)^2) * k + 5.7 * exp(-0.09 * h^2) * (1 - exp(-2.8e-6 * d^2))),
+    -1.5 + G * (1.5 + 8.6 * exp(-0.09 * h^2) * k),
+    -1.5 + G * (1.5 + 14.0 * exp(-0.46 * h^2) * k),
+    -1.5 + G * (1.5 + 5.0 * exp(-0.9 * h^2) * k),
+    -1.5 * (1 - G), -1.5 * (1 - G), -1.5 * (1 - G))
+  q <- pmax(0, 1 - 30 * (hs + hr) / d)
+  region(hs) + region(hr) + cbind(-3 * q, matrix(-3 * q * (1 - G), length(d), 7))
+}
 #' Net effect of the ground on the level, dB (positive raises the level): reflection less absorption.
-noise_ground <- function(d, hs, hr = NOISE_H[["rec"]], ground = "soft") {
+#' @param spec A-weighted octave-band spectrum (NOISE_SPEC), needed when `ground` is a number
+noise_ground <- function(d, hs, hr = NOISE_H[["rec"]], ground = "soft", spec = NULL) {
   d <- pmax(d, 1)
+  if (is.numeric(ground)) {
+    if (is.null(spec)) spec <- rep(0, length(NOISE_BANDS))
+    w <- 10^(sweep(-outer(d, NOISE_ALPHA_BAND / 1000), 2, spec, "+") / 10)          # each band's share of the level at d, after air absorption
+    return(10 * log10(rowSums(w * 10^(-noise_agr_bands(d, hs, hr, ground) / 10)) / rowSums(w)))
+  }
   if (ground == "hard") 3 + 3 * pmax(0, 1 - 30 * (hs + hr) / d)
   else 10 * log10(1 + (d^2 + (hs - hr)^2) / (d^2 + (hs + hr)^2)) - noise_agr(d, hs, hr)
 }
@@ -310,7 +331,12 @@ noise_barrier <- function(d, hs, hr, dw, H, freq, c0 = 343) {
 }
 #' What the wall adds to the level calculation: ISO 9613-2 replaces ground attenuation with the wall when the wall is stronger.
 #' Over hard ground nothing is subtracted and the ground reflection is kept, the cautious reading.
-noise_abar <- function(d, hs, hr, dw, H, freq, ground = "soft") pmax(0, noise_barrier(d, hs, hr, dw, H, freq) - noise_agr(d, hs, hr, ground))
+#' With a ground factor, the band's own ground attenuation is subtracted where it is positive.
+noise_abar <- function(d, hs, hr, dw, H, freq, ground = "soft") {
+  agr <- if (is.numeric(ground)) { n <- max(length(d), length(H), length(freq)); j <- match(rep_len(freq, n), NOISE_BANDS)
+           pmax(0, noise_agr_bands(rep_len(d, n), hs, hr, ground)[cbind(seq_len(n), j)]) } else noise_agr(d, hs, hr, ground)
+  pmax(0, noise_barrier(d, hs, hr, dw, H, freq) - agr)
+}
 #' Surface density (kg/m2) a wall needs so that sound passing through it is 10 dB below sound passing over it
 #' (field-incidence mass law, TL = 20 log10(m f) - 47), never less than ISO 9613-2's 10 kg/m2.
 noise_wall_density <- function(dz, freq) pmax(10, 10^((dz + 10 + 47) / 20) / freq)
@@ -345,15 +371,15 @@ noise_abar_a <- function(d, hs, hr, dw, H, spec, ground = "soft") {
 #' Heaviest requirement over the bands: weight per m2 so that sound through the wall is 10 dB below sound over it in every band.
 noise_wall_density_bands <- function(d, hs, hr, dw, H) max(noise_wall_density(noise_barrier(d, hs, hr, dw, H, NOISE_BANDS), NOISE_BANDS))
 WALL_MATERIAL <- c("Concrete (2,300 kg/m3)" = 2300, "Timber (600 kg/m3)" = 600, "Steel sheet (7,850 kg/m3)" = 7850)
-noise_lp <- function(lw, d, hs, alpha, hr = NOISE_H[["rec"]], ground = "soft") {          # A-weighted level at d metres
+noise_lp <- function(lw, d, hs, alpha, hr = NOISE_H[["rec"]], ground = "soft", spec = NULL) {   # A-weighted level at d metres
   d <- pmax(d, 1)
   adiv <- 20 * log10(d) + 11
-  lw + noise_ground(d, hs, hr, ground) - adiv - alpha * d
+  lw + noise_ground(d, hs, hr, ground, spec) - adiv - alpha * d
 }
-noise_dist <- function(lw, level, hs, alpha, hr = NOISE_H[["rec"]], ground = "soft") {                       # metres to fall to `level`
+noise_dist <- function(lw, level, hs, alpha, hr = NOISE_H[["rec"]], ground = "soft", spec = NULL) {                       # metres to fall to `level`
   one <- function(w, h, a) {
     if (!is.finite(w)) return(NA_real_)
-    f <- function(d) noise_lp(w, d, h, a, hr, ground) - level
+    f <- function(d) noise_lp(w, d, h, a, hr, ground, spec) - level
     if (f(1) < 0) return(0)
     if (f(20000) > 0) return(20000)
     uniroot(f, c(1, 20000), tol = 0.5)$root
@@ -389,3 +415,27 @@ noise_people <- function(app, lon, lat, r, n_ring = 12, n_dir = 24) {
 
 fmt <- function(x, d = 0) ifelse(is.na(x), "-", formatC(x, format = "f", digits = d, big.mark = ","))
 sig <- function(x, d = 2) ifelse(is.na(x), "-", formatC(signif(x, d), format = "fg", big.mark = ","))
+
+#' People living within `r` metres of a point, from census block groups (data/bg_points.rds, scripts/15_bg_points.R:
+#' American Community Survey 2019-2023 population at each block group's interior point). A block group is treated as a
+#' disc of its own land area around that point with people spread evenly, and counted by the share of the disc inside
+#' the circle, so a circle smaller than the block group takes a share of its people and not all or none.
+#' @param pts list(x, y, pop, rad): interior point in the model's projection (m), people, radius of the equal-area disc (m)
+noise_people_bg <- function(pts, lon, lat, r) {
+  if (is.null(pts) || !is.finite(r) || r <= 0) return(if (is.finite(r)) 0 else NA_real_)
+  xy <- sf::st_coordinates(sf::st_transform(sf::st_sfc(sf::st_point(c(lon, lat)), crs = 4326), LCC_PROJ))
+  k <- which(abs(pts$x - xy[1]) < r + pts$rad & abs(pts$y - xy[2]) < r + pts$rad); if (!length(k)) return(0)
+  D <- sqrt((pts$x[k] - xy[1])^2 + (pts$y[k] - xy[2])^2); R <- pts$rad[k]
+  sum(pts$pop[k] * circle_overlap(D, r, R) / (pi * R^2))
+}
+#' Area shared by two circles of radius r1 and r2 whose centres are D apart.
+circle_overlap <- function(D, r1, r2) {
+  n <- max(length(D), length(r1), length(r2)); D <- rep_len(D, n); r1 <- rep_len(r1, n); r2 <- rep_len(r2, n)
+  out <- numeric(n); inside <- D <= abs(r1 - r2); apart <- D >= r1 + r2
+  out[inside] <- pi * pmin(r1, r2)[inside]^2
+  m <- !inside & !apart
+  if (any(m)) { d <- D[m]; a <- r1[m]; b <- r2[m]
+    out[m] <- a^2 * acos(pmin(1, pmax(-1, (d^2 + a^2 - b^2) / (2 * d * a)))) + b^2 * acos(pmin(1, pmax(-1, (d^2 + b^2 - a^2) / (2 * d * b)))) -
+      0.5 * sqrt(pmax(0, (-d + a + b) * (d + a - b) * (d - a + b) * (d + a + b))) }
+  out
+}
