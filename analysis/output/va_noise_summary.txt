@@ -3,40 +3,47 @@ Current permits: 191; with engine counts and ratings: 171 (11371 engines, 29.5 G
 Make and model named in the permit text: 149 of 171
 Sites placed at their own location (used for people counts): 171 of 171; 0 at county points are left out of them
 Receptor grid: 1,299,180 points at 50 m
+Ground from the land-cover map: share counted as soft within 2 km, median 36% (range 15% to 96%)
 
 ENGINES: mean rating per engine, median 2474 kW. Most common families: Caterpillar 3516 (78 permits), Cummins QSK/DQ series (17 permits), Caterpillar C175 (11 permits), MTU 16V4000 (10 permits), Caterpillar C13-C32 (small) (9 permits), Cummins C3000 (6 permits)
 
-DISTANCE TO 55 / 45 dB(A), per site, median / 90th percentile / largest (m); A-weighted, downwind, no barriers
+DISTANCE TO 55 / 45 dB(A), per site, median / 90th percentile / largest (m); A-weighted, downwind, hard flat ground, no barriers
   Routine test, one engine at full load
-    quiet    Level 2 sound-attenuated enclosure   55 dB(A): 46 / 49 / 53       45 dB(A): 120 / 130 / 143
-    central  Level 1 sound-attenuated enclosure   55 dB(A): 73 / 79 / 86       45 dB(A): 202 / 220 / 241
-    loud     No enclosure (open set)              55 dB(A): 490 / 532 / 581    45 dB(A): 1286 / 1383 / 1492
+    quiet    Level 2 sound-attenuated enclosure   55 dB(A): 61 / 67 / 74       45 dB(A): 213 / 238 / 267
+    central  Level 1 sound-attenuated enclosure   55 dB(A): 108 / 118 / 130    45 dB(A): 402 / 443 / 489
+    loud     No enclosure (open set)              55 dB(A): 1005 / 1088 / 1183 45 dB(A): 2404 / 2558 / 2728
   Outage or grid emergency, all engines
-    quiet    Level 2 sound-attenuated enclosure   55 dB(A): 237 / 426 / 712    45 dB(A): 665 / 1137 / 1772
-    central  Level 1 sound-attenuated enclosure   55 dB(A): 400 / 706 / 1146   45 dB(A): 1075 / 1760 / 2616
-    loud     No enclosure (open set)              55 dB(A): 2218 / 3321 / 4551 45 dB(A): 4372 / 5929 / 7517
+    quiet    Level 2 sound-attenuated enclosure   55 dB(A): 480 / 878 / 1427   45 dB(A): 1340 / 2164 / 3151
+    central  Level 1 sound-attenuated enclosure   55 dB(A): 825 / 1416 / 2178  45 dB(A): 2061 / 3133 / 4339
+    loud     No enclosure (open set)              55 dB(A): 3793 / 5263 / 6785 45 dB(A): 6569 / 8403 / 10197
   Cooling, design-day full load
-    quiet    Extra-low-noise chillers             55 dB(A): 182 / 314 / 526    45 dB(A): 490 / 869 / 1439
-    central  Low-noise chillers                   55 dB(A): 243 / 426 / 715    45 dB(A): 666 / 1173 / 1913
-    loud     Standard chillers                    55 dB(A): 327 / 578 / 969    45 dB(A): 904 / 1572 / 2512
+    quiet    Extra-low-noise chillers             55 dB(A): 258 / 480 / 965    45 dB(A): 885 / 1687 / 2779
+    central  Low-noise chillers                   55 dB(A): 361 / 738 / 1371   45 dB(A): 1268 / 2284 / 3616
+    loud     Standard chillers                    55 dB(A): 504 / 1078 / 1887  45 dB(A): 1757 / 3019 / 4605
 
 TESTING TIME: 250,702 engine-hours/yr in all (median 2048 per site). Tested one engine at a time, the median site would
   be testing during 79% of weekday daytime hours (7am-5pm); 42 sites more than half of them
   27 sites cannot fit their permitted testing into those hours one engine at a time (up to 31 at once); the routine-test
   case is one engine, so it is the quietest testing can be; two engines together add 3 dB, four add 6 dB
 
-PEOPLE INSIDE THE CONTOURS (171 geocoded sites, block-group population spread evenly over each block group)
-  test    >= 55 dB(A): quiet      480   central    1,140   loud   43,470
-  test    >= 45 dB(A): quiet    3,030   central    8,160   loud  251,020
-  outage  >= 55 dB(A): quiet   20,240   central   59,340   loud  752,920
-  outage  >= 45 dB(A): quiet  168,890   central  369,230   loud 1,146,320
-  cool    >= 55 dB(A): quiet   11,030   central   21,220   loud   42,130
-  cool    >= 45 dB(A): quiet  110,240   central  208,620   loud  354,190
+PEOPLE INSIDE THE CONTOURS (171 geocoded sites, block-group population spread evenly over each block group). Headline: Hard ground, with terrain
+  test    >= 55 dB(A): quiet      810   central    2,440   loud  137,380
+  test    >= 45 dB(A): quiet    8,740   central   28,970   loud  540,590
+  outage  >= 55 dB(A): quiet   81,490   central  192,880   loud  947,680
+  outage  >= 45 dB(A): quiet  383,410   central  583,220   loud 1,313,180
+  cool    >= 55 dB(A): quiet   35,510   central   84,150   loud  172,180
+  cool    >= 45 dB(A): quiet  339,900   central  471,920   loud  600,290
+
+THE SAME BY GROUND AND TERRAIN CHOICE (central case, people)
+  Soft ground, flat (first version of this analysis)   cooling >= 45:   208,620   >= 55:   21,220   outage >= 55:   59,340   test >= 55:   1,140
+  Hard ground, flat                                    cooling >= 45:   558,550   >= 55:   94,610   outage >= 55:  256,500   test >= 55:   2,430
+  Hard ground, with terrain                            cooling >= 45:   471,920   >= 55:   84,150   outage >= 55:  192,880   test >= 55:   2,440
+  Ground from the land-cover map, with terrain         cooling >= 45:   349,380   >= 55:   43,700   outage >= 55:  118,250   test >= 55:   2,060
 
 WHO LIVES INSIDE (central case), share of people vs Virginia (ratio)
-  test    >= 45 dB(A): WhiteNoLat 0.75, Black 0.52, Asian 3.56, Latino 1.45, income_q1 0.06, income_q2 0.45, income_q3 0.67, income_q4 0.87, income_q5 1.97
-  outage  >= 45 dB(A): WhiteNoLat 0.73, Black 0.60, Asian 3.11, Latino 1.79, income_q1 0.06, income_q2 0.32, income_q3 0.44, income_q4 0.79, income_q5 2.22
-  cool    >= 45 dB(A): WhiteNoLat 0.72, Black 0.62, Asian 3.23, Latino 1.72, income_q1 0.03, income_q2 0.37, income_q3 0.44, income_q4 0.82, income_q5 2.20
+  test    >= 45 dB(A): WhiteNoLat 0.76, Black 0.53, Asian 3.35, Latino 1.50, income_q1 0.07, income_q2 0.47, income_q3 0.72, income_q4 0.85, income_q5 1.96
+  outage  >= 45 dB(A): WhiteNoLat 0.75, Black 0.57, Asian 3.00, Latino 1.80, income_q1 0.09, income_q2 0.30, income_q3 0.43, income_q4 0.85, income_q5 2.21
+  cool    >= 45 dB(A): WhiteNoLat 0.73, Black 0.57, Asian 3.18, Latino 1.79, income_q1 0.06, income_q2 0.28, income_q3 0.40, income_q4 0.82, income_q5 2.25
 
 Contours closer than about 150 m are inside most campuses; a point source overstates levels that close to a large site.
 The 0 sites at county points are in va_noise_sites.csv (distances) but not in the people counts.

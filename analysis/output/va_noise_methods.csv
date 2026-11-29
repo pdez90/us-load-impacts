@@ -1,0 +1,73 @@
+method,method_label,source,case,level_dba,people
+soft_flat,"Soft ground, flat (first version of this analysis)",test,quiet,55,477.266313265344
+soft_flat,"Soft ground, flat (first version of this analysis)",test,quiet,45,3026.71607137914
+soft_flat,"Soft ground, flat (first version of this analysis)",test,central,55,1142.25531401207
+soft_flat,"Soft ground, flat (first version of this analysis)",test,central,45,8155.34709845738
+soft_flat,"Soft ground, flat (first version of this analysis)",test,loud,55,43465.50985642
+soft_flat,"Soft ground, flat (first version of this analysis)",test,loud,45,251015.922979721
+soft_flat,"Soft ground, flat (first version of this analysis)",outage,quiet,55,20244.8741558618
+soft_flat,"Soft ground, flat (first version of this analysis)",outage,quiet,45,168888.133434722
+soft_flat,"Soft ground, flat (first version of this analysis)",outage,central,55,59344.446463017
+soft_flat,"Soft ground, flat (first version of this analysis)",outage,central,45,369233.340209492
+soft_flat,"Soft ground, flat (first version of this analysis)",outage,loud,55,752919.962988189
+soft_flat,"Soft ground, flat (first version of this analysis)",outage,loud,45,1146321.1764098
+soft_flat,"Soft ground, flat (first version of this analysis)",cool,quiet,55,11033.4408726525
+soft_flat,"Soft ground, flat (first version of this analysis)",cool,quiet,45,110236.996235372
+soft_flat,"Soft ground, flat (first version of this analysis)",cool,central,55,21216.1780450005
+soft_flat,"Soft ground, flat (first version of this analysis)",cool,central,45,208615.576703544
+soft_flat,"Soft ground, flat (first version of this analysis)",cool,loud,55,42131.4998101956
+soft_flat,"Soft ground, flat (first version of this analysis)",cool,loud,45,354192.900737895
+hard_flat,"Hard ground, flat",test,quiet,55,807.899942750682
+hard_flat,"Hard ground, flat",test,quiet,45,8746.76106415158
+hard_flat,"Hard ground, flat",test,central,55,2432.77895537532
+hard_flat,"Hard ground, flat",test,central,45,29608.2123980848
+hard_flat,"Hard ground, flat",test,loud,55,158115.057286803
+hard_flat,"Hard ground, flat",test,loud,45,681660.524108743
+hard_flat,"Hard ground, flat",outage,quiet,55,100770.208500843
+hard_flat,"Hard ground, flat",outage,quiet,45,497511.991188008
+hard_flat,"Hard ground, flat",outage,central,55,256497.656871712
+hard_flat,"Hard ground, flat",outage,central,45,713375.371421663
+hard_flat,"Hard ground, flat",outage,loud,55,1052636.17981264
+hard_flat,"Hard ground, flat",outage,loud,45,1415848.76026958
+hard_flat,"Hard ground, flat",cool,quiet,55,38091.5250311467
+hard_flat,"Hard ground, flat",cool,quiet,45,405213.445615172
+hard_flat,"Hard ground, flat",cool,central,55,94608.8102261938
+hard_flat,"Hard ground, flat",cool,central,45,558545.574034081
+hard_flat,"Hard ground, flat",cool,loud,55,199872.525378647
+hard_flat,"Hard ground, flat",cool,loud,45,698671.480927945
+hard_terrain,"Hard ground, with terrain",test,quiet,55,807.899942750682
+hard_terrain,"Hard ground, with terrain",test,quiet,45,8741.61099201846
+hard_terrain,"Hard ground, with terrain",test,central,55,2435.05597755486
+hard_terrain,"Hard ground, with terrain",test,central,45,28974.4828184907
+hard_terrain,"Hard ground, with terrain",test,loud,55,137380.443920706
+hard_terrain,"Hard ground, with terrain",test,loud,45,540589.720693482
+hard_terrain,"Hard ground, with terrain",outage,quiet,55,81492.9780363723
+hard_terrain,"Hard ground, with terrain",outage,quiet,45,383411.773039592
+hard_terrain,"Hard ground, with terrain",outage,central,55,192875.729796771
+hard_terrain,"Hard ground, with terrain",outage,central,45,583223.125868563
+hard_terrain,"Hard ground, with terrain",outage,loud,55,947680.372755097
+hard_terrain,"Hard ground, with terrain",outage,loud,45,1313184.6683177
+hard_terrain,"Hard ground, with terrain",cool,quiet,55,35508.0403231199
+hard_terrain,"Hard ground, with terrain",cool,quiet,45,339901.40710062
+hard_terrain,"Hard ground, with terrain",cool,central,55,84151.7959174732
+hard_terrain,"Hard ground, with terrain",cool,central,45,471920.989998879
+hard_terrain,"Hard ground, with terrain",cool,loud,55,172175.800698811
+hard_terrain,"Hard ground, with terrain",cool,loud,45,600294.83379479
+map_terrain,"Ground from the land-cover map, with terrain",test,quiet,55,708.594744090301
+map_terrain,"Ground from the land-cover map, with terrain",test,quiet,45,6715.75469097858
+map_terrain,"Ground from the land-cover map, with terrain",test,central,55,2055.02874466865
+map_terrain,"Ground from the land-cover map, with terrain",test,central,45,20786.8812894237
+map_terrain,"Ground from the land-cover map, with terrain",test,loud,55,90435.48593042
+map_terrain,"Ground from the land-cover map, with terrain",test,loud,45,365243.864931626
+map_terrain,"Ground from the land-cover map, with terrain",outage,quiet,55,45747.6983920133
+map_terrain,"Ground from the land-cover map, with terrain",outage,quiet,45,252030.10769603
+map_terrain,"Ground from the land-cover map, with terrain",outage,central,55,118246.075387873
+map_terrain,"Ground from the land-cover map, with terrain",outage,central,45,469898.610895306
+map_terrain,"Ground from the land-cover map, with terrain",outage,loud,55,782248.790023907
+map_terrain,"Ground from the land-cover map, with terrain",outage,loud,45,1155263.06524556
+map_terrain,"Ground from the land-cover map, with terrain",cool,quiet,55,20451.3264312774
+map_terrain,"Ground from the land-cover map, with terrain",cool,quiet,45,209401.050665288
+map_terrain,"Ground from the land-cover map, with terrain",cool,central,55,43696.4845428709
+map_terrain,"Ground from the land-cover map, with terrain",cool,central,45,349382.539964518
+map_terrain,"Ground from the land-cover map, with terrain",cool,loud,55,96948.9929145842
+map_terrain,"Ground from the land-cover map, with terrain",cool,loud,45,477387.898433087

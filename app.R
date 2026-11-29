@@ -240,7 +240,11 @@ va_ui <- function() {
       table_card("People inside each noise level", tableOutput("va_noise_people"),
            helpText("People living where the level is at or above the threshold, with every site's cooling (or every site's generators in an outage) added together;",
                     "a test is one engine at one site at a time. Located sites only, so the counts are low.",
-                    "Quieter, central and louder are the enclosure (Level 2, Level 1, none) or the chillers (extra-low-noise, low-noise, standard).")),
+                    "Quieter, central and louder are the enclosure (Level 2, Level 1, none) or the chillers (extra-low-noise, low-noise, standard).",
+                    if (!is.null(va$noise_headline)) paste0("Ground and terrain: ", tolower(va$noise_headline), ", within 5 km of each site; no buildings or walls.")),
+           if (!is.null(va$noise_methods)) tagList(h6(class = "mt-3", "How much the ground and terrain choice matters"), tableOutput("va_noise_methods"),
+             helpText("People inside each level in the central case, under four choices. Hard ground reflects sound and absorbs none, the cautious choice. Terrain is read from elevation data (about 30 m) and counts where a rise stands more than 3 m above the line of sight.",
+                      "The land-cover map (USGS NLCD 2021) sets how much of the ground counts as soft in each direction. The same options are on the Noise at a site page."))),
       table_card("Who lives within 45 dB(A) of cooling", tableOutput("va_noise_who"), uiOutput("va_noise_who_note"))),
     div(class = "small text-muted", style = "max-width: 1000px",
       p(strong("Notes. "), "Permits were saved by hand from DEQ's list (DEQ refuses scripted downloads) and read by scripts/08; values that could not be read reliably were read by hand.",
@@ -308,7 +312,7 @@ ns_ui <- function() {
       radioButtons("ns_ground", "Ground between the site and the listener", c("Hard: pavement, water, ice, packed soil (cautious)" = "hard", "Part hard, part soft" = "mixed", "From the land-cover map, by direction" = "map", "Soft: grass, fields, woods (simplified method)" = "soft"), selected = "hard"),
       conditionalPanel("input.ns_ground == 'map'", helpText("Reads the USGS land-cover map (NLCD 2021, 30 m) within 5 km. Woods, fields and grass count as soft; water, built-up land and bare rock as hard; lawns in developed areas as half. If the map server does not answer, the ground is taken as hard.")),
       conditionalPanel("input.ns_ground == 'mixed'", sliderInput("ns_G", "Share of the path that is soft ground (%)", min = 0, max = 100, value = 50, step = 5)),
-      helpText("Hard ground reflects sound and absorbs none, so it gives the highest levels. Use it unless you know the path is vegetated. The Virginia page was built with the soft, simplified method."),
+      helpText("Hard ground reflects sound and absorbs none, so it gives the highest levels. Use it unless you know the path is vegetated."),
       h6("Assumptions you can switch"),
       checkboxInput("ns_terrain", "Use terrain: hills and ridges within 5 km, from elevation data", TRUE),
       conditionalPanel("input.ns_terrain", numericInput("ns_tmargin", "Allowance for elevation error (m)", 3, min = 0, max = 20, step = 1),
@@ -996,6 +1000,13 @@ server <- function(input, output, session) {
                  Quieter = mapply(get, rows$source, rows$level, "quiet"), Central = mapply(get, rows$source, rows$level, "central"),
                  Louder = mapply(get, rows$source, rows$level, "loud"), check.names = FALSE, row.names = NULL)
     }, striped = TRUE, spacing = "s", align = "llrrr")
+    output$va_noise_methods <- renderTable({
+      m <- va$noise_methods; req(!is.null(m)); m <- m[m$case == "central", ]; lab <- unique(m$method_label)
+      get <- function(l, src, lv) fmt(signif(m$people[m$method_label == l & m$source == src & m$level_dba == lv], 2))
+      data.frame(`Ground and terrain` = ifelse(lab == va$noise_headline, paste(lab, "(used above)"), lab),
+                 `Cooling >= 45` = vapply(lab, get, "", "cool", 45), `Cooling >= 55` = vapply(lab, get, "", "cool", 55),
+                 `Outage >= 55` = vapply(lab, get, "", "outage", 55), `Test >= 55` = vapply(lab, get, "", "test", 55), check.names = FALSE, row.names = NULL)
+    }, striped = TRUE, spacing = "s", align = "lrrrr")
     GRP_LAB <- c(WhiteNoLat = "White, non-Latino", Black = "Black", Asian = "Asian", Latino = "Latino", income_q1 = "Lowest-income fifth", income_q5 = "Highest-income fifth")
     xr <- function(r, d = NULL, unit = "") ifelse(is.na(r), "-", if (is.null(d)) sprintf("x%.2f", r) else sprintf("x%.2f (%+.2g%s)", r, d, unit))
     output$va_who <- renderTable({

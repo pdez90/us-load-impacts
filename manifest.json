@@ -1908,7 +1908,7 @@
   },
   "files": {
     "app.R": {
-      "checksum": "0c01ee32448612647396fed3d267d15d"
+      "checksum": "9ba99704353449e83f93b96ed3867e56"
     },
     "data/app_data.rds": {
       "checksum": "3740cfa62131797e036cf8693e189eda"
@@ -1929,10 +1929,10 @@
       "checksum": "8574081edce78d57094d4d1f483bfdeb"
     },
     "data/va_permits.rds": {
-      "checksum": "c160007d1674eb98449e7a664af7fa44"
+      "checksum": "04717fbdd036f56d8dcac9302d8de166"
     },
     "methods.html": {
-      "checksum": "d2b15b97869a031b818343e0ad944b89"
+      "checksum": "0c4f9e27e1b2f1fdc8937f86111d0234"
     },
     "R/calc.R": {
       "checksum": "5f59521f24eb96cced470b9f797eba27"

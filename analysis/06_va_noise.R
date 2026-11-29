@@ -22,9 +22,14 @@
 # (all set in section 1, with sources): how loud each engine is (makers' published levels at 7 m for a
 # reference 2.5 MW set, scaled by rating), what enclosure is fitted (three levels), how many engines run
 # at once (one for a routine test, all in an outage), and everything about cooling (generic sound power
-# per MW of heat rejected; heat rejected taken from generator capacity). Sound is spread with the
-# simplified outdoor method of ISO 9613-2 (A-weighted, downwind, flat ground, no barriers). See
+# per MW of heat rejected; heat rejected taken from generator capacity). Sound is spread with the outdoor
+# method of ISO 9613-2 (A-weighted, downwind, no walls or buildings). The headline results use hard ground
+# and terrain; three other ground and terrain choices are kept beside them (METHODS, section 3b). See
 # analysis/06_va_noise_assumptions.md for the full discussion.
+#
+# Network: section 3b reads elevation (Terrain Tiles, AWS Open Data) and land cover (USGS NLCD 2021, MRLC map
+# service) for each located site, once; both are cached in build/, so later runs need no network. Requests carry a
+# User-Agent, are spaced out, and the script stops if a server refuses.
 # =============================================================================
 suppressPackageStartupMessages({ library(data.table); library(sf) })
 sf_use_s2(FALSE)
@@ -134,8 +139,8 @@ for (k in seq_len(nrow(COOL_LEVELS))) {
 SRC <- list(test = c(H_GEN, ALPHA[["gen"]]), outage = c(H_GEN, ALPHA[["gen"]]), cool = c(H_COOL, ALPHA[["cool"]]))
 for (src in names(SRC)) for (cs in GEN_LEVELS$case) for (lv in LEVELS) {
   set(E, j = sprintf("d%d_%s_%s", lv, src, cs),
-      value = round(dist_to(E[[sprintf("lw_%s_%s", src, cs)]], lv, SRC[[src]][1], SRC[[src]][2])))
-}
+      value = round(dist_to(E[[sprintf("lw_%s_%s", src, cs)]], lv, SRC[[src]][1], SRC[[src]][2], ground = "hard")))
+}   # per-site distances: hard, flat ground (the cautious case; terrain shortens them in some directions)
 # Testing time: engine-hours per year, and if engines are tested one at a time, the share of the weekday
 # daytime hours inside the permit's window (assumed 7am-5pm, 10 h, 260 days, where none is parsed).
 E[, test_engine_hours := engines * test_hours_per_engine]
@@ -171,34 +176,69 @@ hit <- st_intersects(gp, bg); j <- vapply(hit, function(h) if (length(h)) h[1] e
 B <- as.data.table(st_drop_geometry(bg))
 for (g in GROUPS) set(grid_pts, j = g, value = fcoalesce(B[[g]][j] / B$area_m2[j] * CELL^2, 0))   # people per cell
 
+# ---- 3b. ground and terrain around each site ----------------------------------------------------------
+# Four choices, from the first version of this analysis to the fullest. The headline is hard ground with terrain:
+# hard ground is the highest level ISO 9613-2 gives over flat ground, and terrain is included because it is measured.
+METHODS <- c(soft_flat = "Soft ground, flat (first version of this analysis)", hard_flat = "Hard ground, flat",
+             hard_terrain = "Hard ground, with terrain", map_terrain = "Ground from the land-cover map, with terrain")
+HEADLINE <- "hard_terrain"
+cache <- function(file, what, one) {                         # per-site downloads, kept in build/ and reused
+  have <- if (file.exists(file)) readRDS(file) else list(); need <- setdiff(G$registration, names(have))
+  if (length(need)) cat(sprintf("reading %s for %d sites ...\n", what, length(need)))
+  for (r in need) { i <- match(r, G$registration)
+    have[[r]] <- tryCatch(one(G$lon[i], G$lat[i]), error = function(e) { saveRDS(have, file)
+      stop(sprintf("%s could not be read for %s (%s). Nothing is retried; run again later to continue from here.", what, r, conditionMessage(e)), call. = FALSE) })
+    Sys.sleep(0.5) }
+  saveRDS(have, file); have[G$registration]
+}
+TERR <- cache("build/va_noise_terrain.rds", "elevation", function(lon, lat) terrain_profiles(dem_fetch(lon, lat), lon, lat))
+LCOV <- cache("build/va_noise_landcover.rds", "land cover", function(lon, lat) landcover_profiles(landcover_fetch(lon, lat), lon, lat))
+TH <- TERR[[1]]$th; i2k <- which(TERRAIN_D == 2000)
+G[, soft_share_2km := vapply(LCOV, function(p) mean(p$G[, i2k]), 0)]
+G[, elev_m := vapply(TERR, function(p) p$z0, 0)]
+say("Ground from the land-cover map: share counted as soft within 2 km, median %.0f%% (range %.0f%% to %.0f%%)", 100 * median(G$soft_share_2km), 100 * min(G$soft_share_2km), 100 * max(G$soft_share_2km))
+# What ground and terrain add to the free-field level (dB), for one site, source height and spectrum: a function of
+# distance alone for the flat choices, or a direction x distance table for the others.
+adjust <- function(i, hs, spec, method) {
+  if (method == "soft_flat") return(function(d, k) noise_ground(d, hs, H_REC, "soft"))
+  if (method == "hard_flat") return(function(d, k) noise_ground(d, hs, H_REC, "hard"))
+  A <- if (method == "hard_terrain") matrix(noise_ground(TERRAIN_D, hs, H_REC, "hard"), length(TH), length(TERRAIN_D), byrow = TRUE) - terrain_loss(TERR[[i]], hs, H_REC, spec, "hard")
+       else t(sapply(seq_along(TH), function(k) noise_ground(TERRAIN_D, hs, H_REC, LCOV[[i]]$G[k, ], spec))) - terrain_loss(TERR[[i]], hs, H_REC, spec, G$soft_share_2km[i])
+  function(d, k) { out <- numeric(length(d)); for (kk in unique(k)) { j <- k == kk; out[j] <- approx(TERRAIN_D, A[kk, ], d[j], rule = 2)$y }; out }
+}
 # Level at every receptor. Cooling and outages: every site at once, added as energy. Routine test: one
 # engine at one site at a time, so each receptor gets the loudest single site.
-energy_sum <- function(lw, hs, alpha, combine = c("sum", "max")) {
+NEAR <- lapply(seq_len(nrow(G)), function(i) { near <- which(abs(grid_pts$x - G$x[i]) <= REACH & abs(grid_pts$y - G$y[i]) <= REACH)
+  dx <- grid_pts$x[near] - G$x[i]; dy <- grid_pts$y[near] - G$y[i]
+  list(near = near, d = pmax(sqrt(dx^2 + dy^2), 1), k = (round((atan2(dx, dy) %% (2 * pi)) / (2 * pi) * length(TH)) %% length(TH)) + 1) })
+energy_sum <- function(lw, hs, alpha, spec, method, combine = c("sum", "max")) {
   combine <- match.arg(combine); acc <- rep(if (combine == "sum") 0 else -Inf, nrow(grid_pts))
   for (i in seq_len(nrow(G))) {
-    near <- which(abs(grid_pts$x - G$x[i]) <= REACH & abs(grid_pts$y - G$y[i]) <= REACH)
-    d <- sqrt((grid_pts$x[near] - G$x[i])^2 + (grid_pts$y[near] - G$y[i])^2)
-    lp <- lp_at(lw[i], d, hs, alpha)
-    acc[near] <- if (combine == "sum") acc[near] + 10^(lp / 10) else pmax(acc[near], lp)
+    n <- NEAR[[i]]; lp <- lw[i] - (20 * log10(n$d) + 11) - alpha * n$d + adjust(i, hs, spec, method)(n$d, n$k)
+    acc[n$near] <- if (combine == "sum") acc[n$near] + 10^(lp / 10) else pmax(acc[n$near], lp)
   }
   if (combine == "sum") 10 * log10(pmax(acc, 1e-10)) else acc
 }
 people <- list()
-for (src in names(SRC)) for (cs in GEN_LEVELS$case) {
-  lev <- energy_sum(G[[sprintf("lw_%s_%s", src, cs)]], SRC[[src]][1], SRC[[src]][2], if (src == "test") "max" else "sum")
-  if (src == "cool" && cs == "central") grid_pts[, lev_cool := lev]
-  if (src == "outage" && cs == "central") grid_pts[, lev_outage := lev]
-  for (lv in LEVELS) {
-    inside <- lev >= lv
-    people[[length(people) + 1]] <- data.table(source = src, case = cs, level_dba = lv, group = GROUPS,
-                                               people = vapply(GROUPS, function(g) sum(grid_pts[[g]][inside]), 0))
-  }
-}
-people <- rbindlist(people)
+for (m in names(METHODS)) { cat(sprintf("levels: %s ...\n", METHODS[[m]]))
+  for (src in names(SRC)) for (cs in GEN_LEVELS$case) {
+    lev <- energy_sum(G[[sprintf("lw_%s_%s", src, cs)]], SRC[[src]][1], SRC[[src]][2], noise_spec(if (src == "cool") "cool" else "gen", cs), m, if (src == "test") "max" else "sum")
+    if (m == HEADLINE && src == "cool" && cs == "central") grid_pts[, lev_cool := lev]
+    if (m == HEADLINE && src == "outage" && cs == "central") grid_pts[, lev_outage := lev]
+    for (lv in LEVELS) {
+      inside <- lev >= lv
+      people[[length(people) + 1]] <- data.table(method = m, source = src, case = cs, level_dba = lv, group = GROUPS,
+                                                 people = vapply(GROUPS, function(g) sum(grid_pts[[g]][inside]), 0))
+    }
+  } }
+people_all <- rbindlist(people)
+methods_tab <- people_all[group == "pop", .(method, method_label = METHODS[method], source, case, level_dba, people)]
+fwrite(methods_tab, file.path(OUT, "va_noise_methods.csv"))
+people <- people_all[method == HEADLINE][, method := NULL]
 # Group shares inside each contour, against Virginia as a whole.
 va <- D[substr(GEOID, 1, 2) == "51", lapply(.SD, sum, na.rm = TRUE), .SDcols = GROUPS]
 people[, va_share := unlist(va)[group] / va$pop]
-people[, share := people / people[group == "pop"], by = .(source, case, level_dba)]
+people[, share := if (people[group == "pop"] > 0) people / people[group == "pop"] else NA_real_, by = .(source, case, level_dba)]
 people[, ratio_to_va := ifelse(group == "pop", NA_real_, share / va_share)]
 us <- D[!substr(GEOID, 1, 2) %in% c("02", "15", "72"), lapply(.SD, sum, na.rm = TRUE), .SDcols = GROUPS]   # contiguous US, as for air
 people[, us_share := unlist(us)[group] / us$pop]
@@ -216,7 +256,7 @@ say("")
 say("ENGINES: mean rating per engine, median %.0f kW. Most common families: %s", median(E$kw_unit),
     paste(head(E[!is.na(model_family), .N, by = model_family][order(-N)][, sprintf("%s (%d permits)", model_family, N)], 6), collapse = ", "))
 say("")
-say("DISTANCE TO 55 / 45 dB(A), per site, median / 90th percentile / largest (m); A-weighted, downwind, no barriers")
+say("DISTANCE TO 55 / 45 dB(A), per site, median / 90th percentile / largest (m); A-weighted, downwind, hard flat ground, no barriers")
 for (src in names(SRC)) {
   lab <- c(test = "Routine test, one engine at full load", outage = "Outage or grid emergency, all engines",
            cool = "Cooling, design-day full load")[[src]]
@@ -235,13 +275,20 @@ say("  %d sites cannot fit their permitted testing into those hours one engine a
     sum(E$test_min_at_once > 1, na.rm = TRUE), max(E$test_min_at_once, na.rm = TRUE))
 say("  case is one engine, so it is the quietest testing can be; two engines together add 3 dB, four add 6 dB")
 say("")
-say("PEOPLE INSIDE THE CONTOURS (%d geocoded sites, block-group population spread evenly over each block group)", nrow(G))
+say("PEOPLE INSIDE THE CONTOURS (%d geocoded sites, block-group population spread evenly over each block group). Headline: %s", nrow(G), METHODS[[HEADLINE]])
 for (src in names(SRC)) for (lv in LEVELS) {
   v <- people[source == src & level_dba == lv & group == "pop"]
   say("  %-7s >= %d dB(A): quiet %8s   central %8s   loud %8s", src, lv,
       format(round(v[case == "quiet", people], -1), big.mark = ","), format(round(v[case == "central", people], -1), big.mark = ","),
       format(round(v[case == "loud", people], -1), big.mark = ","))
 }
+say("")
+say("THE SAME BY GROUND AND TERRAIN CHOICE (central case, people)")
+for (m in names(METHODS)) say("  %-52s cooling >= 45: %9s   >= 55: %8s   outage >= 55: %8s   test >= 55: %7s", METHODS[[m]],
+  format(round(methods_tab[method == m & source == "cool" & case == "central" & level_dba == 45, people], -1), big.mark = ","),
+  format(round(methods_tab[method == m & source == "cool" & case == "central" & level_dba == 55, people], -1), big.mark = ","),
+  format(round(methods_tab[method == m & source == "outage" & case == "central" & level_dba == 55, people], -1), big.mark = ","),
+  format(round(methods_tab[method == m & source == "test" & case == "central" & level_dba == 55, people], -1), big.mark = ","))
 say("")
 say("WHO LIVES INSIDE (central case), share of people vs Virginia (ratio)")
 for (src in names(SRC)) {
@@ -259,7 +306,7 @@ grp_air <- if (file.exists(file.path(OUT, "va_permits_groups.csv"))) fread(file.
 # Checks and comparisons shown on the Virginia page (each optional): the parser check, DEQ's reported emissions and the
 # share of the limits they come to (analysis/05), and near-field results (analysis/10, after AERMOD has been run).
 opt <- function(f, ...) if (file.exists(f)) as.data.frame(fread(f, ...)) else NULL
-saveRDS(list(sites = as.data.frame(V), people = as.data.frame(people), air_groups = as.data.frame(grp_air),
+saveRDS(list(sites = as.data.frame(V), people = as.data.frame(people), noise_methods = as.data.frame(methods_tab), noise_headline = METHODS[[HEADLINE]], air_groups = as.data.frame(grp_air),
              validation = opt("data-raw/permits/va/validation_sample.csv", colClasses = list(character = "registration")),
              reported = opt("data-raw/permits/va/deq_reported.csv", colClasses = list(character = "id")),
              reported_ratio = opt(file.path(OUT, "va_permits_reported_ratio.csv")),
@@ -283,8 +330,8 @@ for (v in c("lev_cool", "lev_outage")) {
   points(nova$x[keep_c], nova$y[keep_c], pch = 15, cex = 0.25, col = pal[as.integer(cc)][keep_c])
   plot(st_geometry(st_transform(cty[cty$STATEFP %in% c("51", "24", "11"), ], CRS_VA)), add = TRUE, border = "grey55", lwd = 0.6)
   points(G$x, G$y, pch = 3, cex = 0.4, col = "grey20")
-  mtext("Northern Virginia sites (+). Downwind, no barriers; sites at county points not shown", side = 1, cex = 0.6, line = -0.2)
+  mtext("Northern Virginia sites (+). Downwind, hard ground, terrain, no buildings; sites at county points not shown", side = 1, cex = 0.6, line = -0.2)
   legend("bottomleft", fill = pal[-1], legend = c("45-50", "50-55", "55-60", "60-65", "65+"), title = "dB(A)", bty = "n", cex = 0.75)
 }
 dev.off()
-cat("wrote", file.path(OUT, c("va_noise_sites.csv", "va_noise_people.csv", "va_noise_summary.txt", "va_noise_map.png")), sep = "\n")
+cat("wrote", file.path(OUT, c("va_noise_sites.csv", "va_noise_people.csv", "va_noise_methods.csv", "va_noise_summary.txt", "va_noise_map.png")), sep = "\n")

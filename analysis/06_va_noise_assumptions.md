@@ -153,3 +153,24 @@ This is a regional pattern: the sites are in Loudoun and Prince William. It is n
 - Prince William County Data Center Ordinance Advisory Group notes (background 32–40 dB): https://www.pwcva.gov/assets/2025-07/DCOAG%20Meeting%20Notes%2020250709.pdf
 - Planetizen on generator-testing exemptions and Prince William's dB(C) limits: https://www.planetizen.com/features/138741-noise-limit-data-centers-only-good-its-measurement
 - ISO 9613-2:1996, Acoustics — Attenuation of sound during propagation outdoors, Part 2.
+
+## Ground and terrain (added 29 November 2026)
+
+The first version of this analysis used ISO 9613-2's simplified ground term, which assumes porous ground, over flat
+terrain. The analysis now runs four choices and reports all of them (`analysis/output/va_noise_methods.csv`):
+
+| Choice | Ground | Terrain |
+|---|---|---|
+| Soft ground, flat | simplified method (eq. 10), porous ground | none |
+| Hard ground, flat | general method with G = 0: no absorption, +3 to +6 dB from reflection | none |
+| **Hard ground, with terrain (headline)** | as above | elevation within 5 km, 36 directions |
+| Land-cover ground, with terrain | G from USGS NLCD 2021 along each direction | as above |
+
+The headline is hard ground with terrain. Hard ground is the highest level the standard gives over flat ground, so it
+is the cautious choice where the true ground is unknown; terrain is included because it is measured, not assumed.
+Terrain counts only where it stands more than 3 m above the line of sight, only the single highest obstruction counts
+(top-edge diffraction, capped at 20 dB), and elevation is bare earth at about 30 m, so buildings and trees are not in
+it. The land-cover weights (forest, fields and grass 1; developed open space and woody wetlands 0.5; low-intensity
+development 0.25; water, built-up and barren land 0) are judgements. Buildings are left out of every choice.
+The per-site distances in `va_noise_sites.csv` are for hard, flat ground. Elevation: Terrain Tiles (Mapzen, hosted by
+AWS Open Data; USGS 3DEP in the United States). Both downloads are cached in `build/`.
