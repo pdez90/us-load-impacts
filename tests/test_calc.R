@@ -240,3 +240,34 @@ test_that("people from block groups: overlap of circles, and shares of a block g
   expect_equal(noise_people_bg(pts, -77.5, 39, 10000), 1500)
   expect_equal(noise_people_bg(NULL, -77.5, 39, 0), 0)
 })
+
+test_that("terrain: tile decoding, profiles, a ridge blocks sound and flat ground does not", {
+  skip_if_not_installed("png")
+  # a synthetic Terrarium tile: flat at 100 m with a 40 m ridge running north-south, east of the centre
+  el <- matrix(100, 256, 256); el[, 150:153] <- 140
+  v <- el + 32768; a <- array(0, c(256, 256, 3)); a[, , 1] <- floor(v / 256) / 255; a[, , 2] <- floor(v %% 256) / 255
+  f <- tempfile(fileext = ".png"); png::writePNG(a, f)
+  expect_equal(dem_decode(readBin(f, "raw", file.size(f))), el)
+  dem <- list(m = el, px0 = 0, py0 = 0, z = 12)
+  n <- 256 * 2^12; lon <- 128 / n * 360 - 180; lat <- atan(sinh(pi * (1 - 2 * 128 / n))) * 180 / pi     # the tile's centre pixel
+  expect_equal(dem_at(dem, lon, lat), 100)
+  pr <- terrain_profiles(dem, lon, lat, n_dir = 4)                                # north, east, south, west
+  expect_equal(dim(pr$g), c(4, length(TERRAIN_D))); expect_true(max(pr$g[2, ]) > 130); expect_true(all(pr$g[c(1, 3, 4), ] == 100))
+  L <- terrain_loss(pr, 15, 1.5, NOISE_SPEC$cool$central, "hard")
+  expect_true(all(L[c(1, 3, 4), ] == 0))                                          # flat directions: nothing
+  ridge <- TERRAIN_D[which.max(pr$g[2, ])]
+  expect_true(all(L[2, TERRAIN_D < ridge - 200] == 0)); expect_true(max(L[2, TERRAIN_D > ridge + 100]) > 5); expect_true(max(L) <= 20)
+  expect_equal(terrain_path(rep(100, 5), 100, c(100, 200, 300, 400, 500), 3, 1.5)$z, rep(0, 5))
+  expect_equal(terrain_path(c(100, 102, 100), 100, c(100, 200, 300), 3, 1.5)$z, rep(0, 3))   # a 2 m rise is inside the 3 m margin
+})
+test_that("people inside a shape by direction agree with the circle when every radius is equal", {
+  xy <- sf::st_coordinates(sf::st_transform(sf::st_sfc(sf::st_point(c(-77.5, 39)), crs = 4326), LCC_PROJ))
+  set.seed(1); n <- 400; pts <- list(x = xy[1] + runif(n, -6000, 6000), y = xy[2] + runif(n, -6000, 6000), pop = rep(1000, n), rad = rep(300, n))
+  th <- (0:35) * 2 * pi / 36
+  expect_equal(noise_people_bg_dir(pts, -77.5, 39, th, rep(3000, 36)), noise_people_bg(pts, -77.5, 39, 3000), tolerance = 0.03)
+  east <- noise_people_bg_dir(pts, -77.5, 39, th, ifelse(th > 0.01 & th < pi - 0.01, 3000, 0)); west <- noise_people_bg_dir(pts, -77.5, 39, th, ifelse(th > pi + 0.01, 3000, 0))
+  expect_equal(east + west, noise_people_bg(pts, -77.5, 39, 3000) * 34 / 36, tolerance = 0.05); expect_true(east > 0 && west > 0)
+  east <- list(x = xy[1] + 1500, y = xy[2], pop = 100, rad = 50)
+  expect_equal(noise_people_bg_dir(east, -77.5, 39, th, ifelse(abs(th - pi / 2) < 0.5, 3000, 0)), 100)
+  expect_equal(noise_people_bg_dir(east, -77.5, 39, th, ifelse(abs(th - 3 * pi / 2) < 0.5, 3000, 0)), 0)
+})

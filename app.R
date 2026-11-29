@@ -309,6 +309,9 @@ ns_ui <- function() {
       conditionalPanel("input.ns_ground == 'mixed'", sliderInput("ns_G", "Share of the path that is soft ground (%)", min = 0, max = 100, value = 50, step = 5)),
       helpText("Hard ground reflects sound and absorbs none, so it gives the highest levels. Use it unless you know the path is vegetated. The Virginia page was built with the soft, simplified method."),
       h6("Assumptions you can switch"),
+      checkboxInput("ns_terrain", "Use terrain: hills and ridges within 5 km, from elevation data", TRUE),
+      conditionalPanel("input.ns_terrain", numericInput("ns_tmargin", "Allowance for elevation error (m)", 3, min = 0, max = 20, step = 1),
+        helpText("Terrain counts only where it stands more than this far above the straight line from the equipment to the listener. A larger figure is more cautious. If the elevation server does not answer, the ground is taken as flat.")),
       checkboxInput("ns_refl", "A building wall stands close behind the equipment (+3 dB)", FALSE),
       numericInput("ns_tone", "Penalty for tones or hum, dB", 0, min = 0, max = 10, step = 1),
       helpText("Added to every level, as some noise rules do when the sound has a clear tone or a low-frequency hum. 0 reports the level as it would be measured."),
@@ -327,16 +330,16 @@ ns_ui <- function() {
     layout_columns(col_widths = breakpoints(sm = c(12, 12), xl = c(6, 6)),
       card(card_header("Where the levels reach"),
            selectInput("ns_src", "Source shown", c("Cooling equipment" = "3", "Generator test" = "1", "Outage: every generator" = "2", "Outage and cooling together" = "4")),
-           leafletOutput("ns_map", height = 430),
-           helpText("Inner ring: the higher level. Outer ring: the lower level. Rings are circles because the method assumes sound travels equally in every direction, downwind, over flat open ground. The table of assumptions is below.")),
+           leafletOutput("ns_map", height = 430), uiOutput("ns_terrain_note"),
+           helpText("Inner ring: the higher level. Outer ring: the lower level. On flat ground the rings are circles, because the method assumes sound travels equally in every direction, downwind. With terrain, each shape is drawn out to the farthest point in each of 36 directions at which the level is still reached. The table of assumptions is below.")),
       card(card_header("Sound level by distance"), plotOutput("ns_plot", height = 430, fill = FALSE),
-           helpText("A-weighted level at the listener's height. Dashed lines are the two levels chosen. Within about 150 m of a large site the estimate is too high, because the equipment is spread over the campus and not at one point."))),
+           helpText("A-weighted level at the listener's height. Dashed lines are the two levels chosen. Lines are for flat ground. With terrain, the shaded band shows the range over the 36 directions for the source chosen on the map. Within about 150 m of a large site the estimate is too high, because the equipment is spread over the campus and not at one point."))),
     table_card("What is assumed, and which way each assumption leans",
       tags$table(class = "table table-sm",
         tags$thead(tags$tr(tags$th(style = "width:42%", "Assumption"), tags$th("Effect on the result"))),
         tags$tbody(
           tags$tr(tags$td(strong("Ground: "), "hard by default. No land-cover data are read; you choose hard, soft, or a share of each."), tags$td("Cautious. Hard ground gives the highest level the standard allows over flat ground, about 2 to 8 dB above soft ground, which roughly doubles the distances.")),
-          tags$tr(tags$td(strong("Terrain: "), "flat, with a clear line of sight. No elevation data are read."), tags$td("Cautious where hills, berms or cuttings stand between the site and homes, which would lower the level. With hard ground, a home on higher ground looking down on the site is covered too. Not covered: a slope or cliff behind the site that reflects sound back.")),
+          tags$tr(tags$td(strong("Terrain: "), "read from elevation data within 5 km (about 30 m resolution, bare earth) when the box is ticked; flat otherwise and beyond 5 km."), tags$td("Ridges and hills that break the line of sight lower the level, by the barrier formula of ISO 9613-2 applied to the single highest obstruction, up to 20 dB. Cautious choices: terrain must clear the line of sight by the allowance entered, only one obstruction counts, and each shape runs to the farthest point reached, so quiet pockets behind a ridge are still inside it. Not covered: slopes that reflect sound back, and sound channelled along valleys.")),
           tags$tr(tags$td(strong("Buildings and trees: "), "none in the way, unless you enter a loss or a wall."), tags$td("Cautious. The site's own buildings and rows of houses are ignored as screens.")),
           tags$tr(tags$td(strong("Weather: "), "every listener is downwind, or under a mild night-time temperature inversion, all the time."), tags$td("Cautious for the long-term average, since the wind does not blow towards every home at once. Strong inversions, or sound carried over water, can exceed it on some nights.")),
           tags$tr(tags$td(strong("Air: "), "10 \u00b0C and 70% humidity."), tags$td("Close to neutral. Absorption by air changes with temperature and humidity, mostly at high frequencies.")),
@@ -349,7 +352,7 @@ ns_ui <- function() {
           else tags$tr(tags$td(strong("People: "), "census counts of about 2010 from the air model's grid."), tags$td("Not cautious where homes have been built since.")))),
       helpText("Using measured land cover and elevation takes a full noise study: the general method of ISO 9613-2 in a noise-mapping program, with a terrain model and the real layout. This page is meant to show whether such a study is warranted.")),
     table_card("Summary", tableOutput("ns_tab"),
-      helpText(PEOPLE_NOTE, "The Virginia page uses census block groups and adds neighbouring sites together.")),
+      helpText("The levels at 100 m, 500 m and 1 km are for flat ground; the distances and people include terrain when it is switched on.", PEOPLE_NOTE, "The Virginia page uses census block groups and adds neighbouring sites together.")),
     card(card_header("Would a wall help?"),
       p(class = "small text-muted", style = "max-width: 900px", "A wall works by forcing sound to bend over its top. What matters is how much longer that path is than the straight line, so a wall does most when it is tall and close to the equipment (or close to the listener), and nothing once the listener can see over it. Thickness matters only up to the point where less sound comes through the wall than over it."),
       layout_columns(fill = FALSE, col_widths = breakpoints(sm = c(6, 6, 6, 6, 12), xl = c(2, 2, 2, 2, 4)),
@@ -1128,13 +1131,43 @@ server <- function(input, output, session) {
     NS_GRID[k] + (NS_GRID[k + 1] - NS_GRID[k]) * (L[k] - level) / (L[k] - L[k + 1])
   }
   ns_d <- reactive({ x <- ns(); sapply(x$t, function(L) sapply(1:4, function(i) ns_reach(x, i, L))) })      # 4 sources x 2 levels
+  # terrain: elevation profiles in 36 directions, fetched when the site moves; NULL prof means flat ground
+  ns_pt <- debounce(reactive({ x <- ns(); c(x$lon, x$lat) }), 700)
+  ns_dem <- reactive({
+    if (!isTRUE(input$ns_terrain)) return(list(off = TRUE))
+    p <- ns_pt(); req(all(is.finite(p)))
+    tryCatch(list(prof = terrain_profiles(dem_fetch(p[1], p[2]), p[1], p[2])), error = function(e) list(fail = conditionMessage(e)))
+  })
+  ns_tl <- reactive({ x <- ns(); D <- ns_dem(); if (is.null(D$prof)) return(NULL)
+    lapply(1:3, function(i) terrain_loss(D$prof, x$s$hs[i], x$hr, x$spec[[i]], x$ground, max(nz(input$ns_tmargin, 3), 0))) })
+  ns_ldir <- function(x, tl, k) { L <- lapply(1:3, function(i) ns_level(x, i, TERRAIN_D) - tl[[i]][k, ])            # levels along direction k, sources 1-4
+    c(L, list(10 * log10(rowSums(cbind(10^(L[[2]] / 10), 10^(L[[3]] / 10)), na.rm = TRUE)))) }
+  ns_dd <- reactive({                                         # reach by direction: 4 sources x 2 levels x 36, or NULL on flat ground
+    tl <- ns_tl(); if (is.null(tl)) return(NULL); x <- ns(); d <- TERRAIN_D; flat <- ns_d(); nd <- nrow(tl[[1]]); out <- array(NA_real_, c(4, 2, nd))
+    for (k in seq_len(nd)) { L <- ns_ldir(x, tl, k)
+      for (i in 1:4) for (j in 1:2) { f <- flat[i, j]; if (is.na(f)) next
+        if (f < d[1]) { out[i, j, k] <- f; next }
+        hit <- which(L[[i]] >= x$t[j])
+        out[i, j, k] <- if (!length(hit)) d[1] else if (max(hit) == length(d)) max(f, d[length(d)]) else { h <- max(hit); a <- L[[i]][h]; b <- L[[i]][h + 1]
+          min(d[h] + (d[h + 1] - d[h]) * (if (is.finite(b) && a > b) (a - x$t[j]) / (a - b) else 0), f) } } }
+    out
+  })
+  ns_rng <- function(i, j) { dd <- ns_dd(); if (is.null(dd)) return(ns_d()[i, j]); range(dd[i, j, ]) }
+  rng_txt <- function(v) if (length(v) < 2 || anyNA(v) || dist_txt(v[1]) == dist_txt(v[2])) dist_txt(v[1]) else sprintf("%s to %s", dist_txt(v[1]), dist_txt(v[2]))
+  output$ns_terrain_note <- renderUI({
+    D <- ns_dem(); if (isTRUE(D$off)) return(helpText("Terrain is switched off: flat ground."))
+    if (!is.null(D$fail)) return(div(class = "alert alert-warning py-1 small mb-1", "The elevation server did not answer, so the ground is taken as flat."))
+    tl <- ns_tl(); cutdir <- sum(apply(Reduce(pmax, tl), 1, max) >= 3)
+    helpText(sprintf("Elevation: the site is at %s m; within 5 km the ground runs from %s to %s m. Terrain cuts the level by 3 dB or more somewhere in %d of 36 directions. Elevation data: Terrain Tiles (Mapzen, AWS Open Data; USGS 3DEP in the United States).",
+                     fmt(D$prof$z0), fmt(min(D$prof$g)), fmt(max(D$prof$g)), cutdir))
+  })
   dist_txt <- function(d) ifelse(is.na(d), "-", ifelse(d <= 1, "not reached", ifelse(d >= 20000, "over 20 km", ifelse(d >= 1000, sprintf("%.1f km", d / 1000), sprintf("%s m", fmt(signif(d, 2)))))))
   output$ns_boxes <- renderUI({
-    x <- ns(); d <- ns_d()
+    x <- ns(); d <- ns_d(); vary <- if (is.null(ns_dd())) "" else ", by direction"
     layout_columns(fill = FALSE, col_widths = breakpoints(sm = c(12, 12, 12), lg = c(4, 4, 4)),
-      value_box("Cooling, all the time", dist_txt(d[3, 1]), sprintf("to fall to %g dB(A); %s to %g", x$t[1], dist_txt(d[3, 2]), x$t[2]), theme = "primary"),
-      value_box(sprintf("Generator test, %d engine%s", x$once, if (x$once == 1) "" else "s"), dist_txt(d[1, 1]), sprintf("to fall to %g dB(A); %s to %g", x$t[1], dist_txt(d[1, 2]), x$t[2]), theme = "secondary"),
-      value_box("Outage, every engine", dist_txt(d[2, 1]), sprintf("to fall to %g dB(A); %s to %g", x$t[1], dist_txt(d[2, 2]), x$t[2]), theme = "danger"))
+      value_box("Cooling, all the time", rng_txt(ns_rng(3, 1)), sprintf("to fall to %g dB(A)%s; %s for %g", x$t[1], vary, rng_txt(ns_rng(3, 2)), x$t[2]), theme = "primary"),
+      value_box(sprintf("Generator test, %d engine%s", x$once, if (x$once == 1) "" else "s"), rng_txt(ns_rng(1, 1)), sprintf("to fall to %g dB(A)%s; %s for %g", x$t[1], vary, rng_txt(ns_rng(1, 2)), x$t[2]), theme = "secondary"),
+      value_box("Outage, every engine", rng_txt(ns_rng(2, 1)), sprintf("to fall to %g dB(A)%s; %s for %g", x$t[1], vary, rng_txt(ns_rng(2, 2)), x$t[2]), theme = "danger"))
   })
   output$ns_tab <- renderTable({
     x <- ns(); d <- ns_d(); lab <- c(x$s$source, "Outage and cooling together")
@@ -1142,7 +1175,9 @@ server <- function(input, output, session) {
     lv <- function(i, dd) { v <- ns_level(x, i, dd); if (is.finite(v)) sprintf("%.0f", v) else "-" }
     out <- data.frame(Source = lab, `Sound power, dB(A)` = c(ifelse(is.na(x$s$lw), "-", sprintf("%.0f", x$s$lw)), "-"),
                `At 100 m` = sapply(1:4, lv, 100), `At 500 m` = sapply(1:4, lv, 500), `At 1 km` = sapply(1:4, lv, 1000), check.names = FALSE)
-    for (j in 1:2) { out[[sprintf("Distance to %g dB(A)", x$t[j])]] <- dist_txt(d[, j]); p <- ppl(d[, j]); out[[sprintf("People inside (rough), %g", x$t[j])]] <- ifelse(is.na(p), "-", fmt(signif(p, 2))) }
+    dd <- ns_dd(); th <- if (!is.null(dd)) ns_dem()$prof$th
+    for (j in 1:2) { out[[sprintf("Distance to %g dB(A)", x$t[j])]] <- if (is.null(dd)) dist_txt(d[, j]) else vapply(1:4, function(i) rng_txt(ns_rng(i, j)), "")
+      p <- if (is.null(dd) || is.null(bgp)) ppl(if (is.null(dd)) d[, j] else apply(dd[, j, , drop = FALSE], 1, max)) else vapply(1:4, function(i) { r <- dd[i, j, ]; if (anyNA(r)) NA_real_ else if (max(r) >= 20000) NA_real_ else if (max(r) - min(r) < 0.02 * max(r)) noise_people_bg(bgp, x$lon, x$lat, max(r)) else noise_people_bg_dir(bgp, x$lon, x$lat, th, r) }, 0); out[[sprintf("People inside (rough), %g", x$t[j])]] <- ifelse(is.na(p), "-", fmt(signif(p, 2))) }
     out
   }, striped = TRUE, spacing = "s", align = "lrrrrrrrr")
   output$ns_plot <- renderPlot({
@@ -1151,6 +1186,9 @@ server <- function(input, output, session) {
     par(mar = c(4.2, 4.4, 1, 1)); plot(NA, xlim = c(10, 10000), ylim = c(20, max(90, max(L, na.rm = TRUE))), log = "x", xlab = "Distance from the equipment (m)", ylab = "Sound level, dB(A)", las = 1, xaxt = "n")
     axis(1, at = c(10, 30, 100, 300, 1000, 3000, 10000), labels = c("10", "30", "100", "300", "1 km", "3 km", "10 km")); grid(nx = NA, ny = NULL, col = "grey90", lty = 1); abline(v = c(10, 30, 100, 300, 1000, 3000, 10000), col = "grey90")
     for (i in 1:4) if (any(is.finite(L[, i]))) lines(dd, L[, i], col = col[i], lwd = if (i == 4) 1.5 else 2.5, lty = if (i == 4) 3 else 1)
+    tl <- ns_tl(); i0 <- as.integer(nz(input$ns_src, 3))
+    if (!is.null(tl)) { M <- sapply(seq_len(nrow(tl[[1]])), function(k) ns_ldir(x, tl, k)[[i0]]); lo <- apply(M, 1, min); hi <- apply(M, 1, max); ok <- is.finite(lo) & is.finite(hi)
+      if (any(ok)) polygon(c(TERRAIN_D[ok], rev(TERRAIN_D[ok])), c(lo[ok], rev(hi[ok])), col = adjustcolor(col[i0], 0.2), border = NA) }
     abline(h = x$t, lty = 2); text(10, x$t, sprintf("%g dB(A)", x$t), adj = c(0, -0.4), cex = 0.85)
     k <- which(colSums(is.finite(L)) > 0); legend("topright", lab[k], col = col[k], lwd = ifelse(k == 4, 1.5, 2.5), lty = ifelse(k == 4, 3, 1), bty = "n")
   }, res = 96)
@@ -1159,9 +1197,14 @@ server <- function(input, output, session) {
   observeEvent(input$ns_map_bounds, ns_ready(TRUE), once = TRUE)
   observeEvent(input$ns_map_click, { updateNumericInput(session, "ns_lat", value = round(input$ns_map_click$lat, 4)); updateNumericInput(session, "ns_lon", value = round(input$ns_map_click$lng, 4)) })
   observe({
-    req(ns_ready(), input$ns_src); x <- ns(); d <- ns_d()[as.integer(input$ns_src), ]; req(is.finite(x$lat), is.finite(x$lon))
+    req(ns_ready(), input$ns_src); x <- ns(); d <- ns_d()[as.integer(input$ns_src), ]; req(is.finite(x$lat), is.finite(x$lon)); dd <- ns_dd()
     p <- leafletProxy("ns_map") |> clearGroup("ns")
-    for (j in 2:1) if (is.finite(d[j]) && d[j] > 1) p <- p |> addCircles(lng = x$lon, lat = x$lat, radius = min(d[j], 20000), group = "ns", color = if (j == 1) "#a8202f" else "#f59e72", weight = 1.5,
+    if (!is.null(dd)) { th <- ns_dem()$prof$th; r2 <- dd[as.integer(input$ns_src), , ]
+      for (j in 2:1) if (all(is.finite(r2[j, ])) && max(r2[j, ]) > 1) { r <- pmin(pmax(r2[j, ], 1), 20000)
+        p <- p |> addPolygons(lng = x$lon + r * sin(th) / (111320 * cos(x$lat * pi / 180)), lat = x$lat + r * cos(th) / 111320, group = "ns", color = if (j == 1) "#a8202f" else "#f59e72", weight = 1.5,
+                              fillColor = if (j == 1) "#a8202f" else "#f59e72", fillOpacity = if (j == 1) 0.25 else 0.15, label = sprintf("%g dB(A): %s", x$t[j], rng_txt(range(r2[j, ])))) }
+      d <- apply(r2, 1, max) }
+    else for (j in 2:1) if (is.finite(d[j]) && d[j] > 1) p <- p |> addCircles(lng = x$lon, lat = x$lat, radius = min(d[j], 20000), group = "ns", color = if (j == 1) "#a8202f" else "#f59e72", weight = 1.5,
                                                                          fillColor = if (j == 1) "#a8202f" else "#f59e72", fillOpacity = if (j == 1) 0.25 else 0.15, label = sprintf("%g dB(A): %s", x$t[j], dist_txt(d[j])))
     p <- p |> addCircleMarkers(lng = x$lon, lat = x$lat, radius = 5, group = "ns", color = "#111", weight = 1, fillColor = "#111", fillOpacity = 1)
     r <- max(c(d[is.finite(d)], 300)); r <- min(r, 20000) * 1.15; dy <- r / 111320; dx <- dy / cos(x$lat * pi / 180)

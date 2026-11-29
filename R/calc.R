@@ -439,3 +439,91 @@ circle_overlap <- function(D, r1, r2) {
       0.5 * sqrt(pmax(0, (-d + a + b) * (d + a - b) * (d - a + b) * (d + a + b))) }
   out
 }
+
+# ---- Terrain for the noise screen ---------------------------------------------------------------------------
+# Elevation: "Terrain Tiles" (Mapzen/Tilezen, hosted by AWS Open Data; in the US built from USGS 3DEP), Terrarium PNG
+# encoding, metres = R * 256 + G + B / 256 - 32768. Zoom 12 is about 30 m a pixel at 39 N. Bare earth: no buildings or trees.
+DEM_URL <- Sys.getenv("USLOAD_DEM_URL", unset = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/%d/%d/%d.png")
+DEM_ZOOM <- 12
+.dem_cache <- new.env()
+dem_px <- function(lon, lat, z) { n <- 256 * 2^z; list(x = (lon + 180) / 360 * n, y = (1 - asinh(tan(lat * pi / 180)) / pi) / 2 * n) }
+dem_decode <- function(raw) { a <- png::readPNG(raw); (a[, , 1] * 255 * 256 + a[, , 2] * 255 + a[, , 3] * 255 / 256) - 32768 }
+dem_tile <- function(z, x, y, timeout = 8) {
+  key <- sprintf("%d/%d/%d", z, x, y); if (!is.null(.dem_cache[[key]])) return(.dem_cache[[key]])
+  u <- sprintf(DEM_URL, z, x, y)
+  raw <- if (grepl("^https?://", u)) {
+    old <- options(timeout = timeout); on.exit(options(old), add = TRUE)
+    con <- url(u, "rb", headers = c("User-Agent" = "us-load-impacts research app (github.com/pdez90/us-load-impacts)")); on.exit(close(con), add = TRUE)
+    out <- raw(); repeat { b <- readBin(con, "raw", 1e6); if (!length(b)) break; out <- c(out, b) }; out
+  } else readBin(u, "raw", file.size(u))
+  m <- dem_decode(raw); stopifnot(all(dim(m) == 256))
+  if (length(ls(.dem_cache)) > 200) rm(list = ls(.dem_cache), envir = .dem_cache)
+  assign(key, m, envir = .dem_cache); m
+}
+#' Elevation mosaic covering `radius` metres around a point. Stops with an error if a tile cannot be read.
+dem_fetch <- function(lon, lat, radius = 5000, z = DEM_ZOOM) {
+  dy <- radius / 111320; dx <- dy / cos(lat * pi / 180)
+  a <- dem_px(lon - dx, lat + dy, z); b <- dem_px(lon + dx, lat - dy, z)
+  xs <- floor(a$x / 256):floor(b$x / 256); ys <- floor(a$y / 256):floor(b$y / 256); stopifnot(length(xs) * length(ys) <= 12)
+  m <- do.call(rbind, lapply(ys, function(y) do.call(cbind, lapply(xs, function(x) dem_tile(z, x, y)))))
+  list(m = m, px0 = xs[1] * 256, py0 = ys[1] * 256, z = z)
+}
+#' Elevation (m) at points, bilinear between pixel centres.
+dem_at <- function(dem, lon, lat) {
+  p <- dem_px(lon, lat, dem$z); cx <- p$x - dem$px0 + 0.5; cy <- p$y - dem$py0 + 0.5
+  cx <- pmin(pmax(cx, 1), ncol(dem$m)); cy <- pmin(pmax(cy, 1), nrow(dem$m))
+  x0 <- pmin(floor(cx), ncol(dem$m) - 1); y0 <- pmin(floor(cy), nrow(dem$m) - 1); fx <- cx - x0; fy <- cy - y0
+  dem$m[cbind(y0, x0)] * (1 - fx) * (1 - fy) + dem$m[cbind(y0, x0 + 1)] * fx * (1 - fy) + dem$m[cbind(y0 + 1, x0)] * (1 - fx) * fy + dem$m[cbind(y0 + 1, x0 + 1)] * fx * fy
+}
+TERRAIN_D <- c(seq(25, 1000, 25), seq(1050, 5000, 50))        # distances along each direction, m
+#' Ground elevation along `n_dir` compass directions from a point. th is the bearing, clockwise from north.
+terrain_profiles <- function(dem, lon, lat, d = TERRAIN_D, n_dir = 36) {
+  th <- (seq_len(n_dir) - 1) * 2 * pi / n_dir
+  g <- t(sapply(th, function(t) dem_at(dem, lon + d * sin(t) / (111320 * cos(lat * pi / 180)), lat + d * cos(t) / 111320)))
+  list(z0 = dem_at(dem, lon, lat), g = g, th = th, d = d)
+}
+#' Largest extra path length (m) over the terrain between a source and each point of one profile, with the path's two legs.
+#' Terrain counts only where it stands more than `margin` metres above the line of sight (allowance for elevation error).
+terrain_path <- function(g, z0, d, hs, hr, margin = 3) {
+  n <- length(d); z <- a <- b <- numeric(n); zs <- z0 + hs
+  for (j in seq_len(n)[-1]) { i <- seq_len(j - 1); zr <- g[j] + hr; top <- g[i] - margin
+    ob <- top > zs + (zr - zs) * d[i] / d[j]; if (!any(ob)) next
+    aa <- sqrt(d[i]^2 + (top - zs)^2); bb <- sqrt((d[j] - d[i])^2 + (top - zr)^2); zz <- ifelse(ob, aa + bb - sqrt(d[j]^2 + (zr - zs)^2), -Inf)
+    k <- which.max(zz); z[j] <- max(zz[k], 0); a[j] <- aa[k]; b[j] <- bb[k] }
+  list(z = z, a = a, b = b)
+}
+#' A-weighted loss from terrain (dB) for each direction and distance: ISO 9613-2's barrier formula for the single highest
+#' obstruction (top edge, capped at 20 dB), in octave bands with the source spectrum, less any positive ground attenuation.
+terrain_loss <- function(prof, hs, hr, spec, ground = "hard", margin = 3, c0 = 343) {
+  d <- prof$d; w <- 10^(sweep(-outer(d, NOISE_ALPHA_BAND / 1000), 2, spec, "+") / 10)
+  agr <- if (is.numeric(ground)) pmax(0, noise_agr_bands(d, hs, hr, ground)) else matrix(noise_agr(d, hs, hr, ground), length(d), length(NOISE_BANDS))
+  t(sapply(seq_len(nrow(prof$g)), function(k) {
+    p <- terrain_path(prof$g[k, ], prof$z0, d, hs, hr, margin); if (!any(p$z > 0)) return(numeric(length(d)))
+    direct <- sqrt(d^2 + (prof$g[k, ] + hr - prof$z0 - hs)^2)
+    kmet <- ifelse(p$z > 0, exp(-(1 / 2000) * sqrt(p$a * p$b * direct / (2 * pmax(p$z, 1e-9)))), 1)
+    dz <- sapply(NOISE_BANDS, function(f) pmin(10 * log10(3 + 20 * p$z * f / c0 * kmet), 20))
+    ab <- dz - agr; ab[ab < 0] <- 0; ab[p$z <= 0, ] <- 0
+    pmax(0, -10 * log10(rowSums(w * 10^(-ab / 10)) / rowSums(w)))
+  }))
+}
+#' People inside a shape given by one radius per compass direction (bearings th, clockwise from north), from block-group
+#' discs (see noise_people_bg), each sampled at 61 points.
+noise_people_bg_dir <- function(pts, lon, lat, th, r) {
+  if (is.null(pts) || !length(r) || !any(is.finite(r))) return(NA_real_)
+  r[!is.finite(r)] <- 0; rmax <- max(r); if (rmax <= 0) return(0)
+  xy <- sf::st_coordinates(sf::st_transform(sf::st_sfc(sf::st_point(c(lon, lat)), crs = 4326), LCC_PROJ))
+  k <- which(abs(pts$x - xy[1]) < rmax + pts$rad & abs(pts$y - xy[2]) < rmax + pts$rad); if (!length(k)) return(0)
+  cnt <- c(1, 6, 12, 18, 24); rr <- rep(sqrt((cumsum(cnt) - cnt / 2) / sum(cnt)), cnt); rr[1] <- 0             # 61 points, equal areas of a unit disc
+  aa <- unlist(lapply(seq_along(cnt), function(m) (seq_len(cnt[m]) - 1) * 2 * pi / cnt[m] + m * 0.3))
+  north <- LCC_north(lon, lat)
+  tot <- 0
+  for (s in seq_along(rr)) { dx <- pts$x[k] + pts$rad[k] * rr[s] * cos(aa[s]) - xy[1]; dy <- pts$y[k] + pts$rad[k] * rr[s] * sin(aa[s]) - xy[2]
+    bearing <- (atan2(dx, dy) - north) %% (2 * pi); j <- (round(bearing / (2 * pi) * length(th)) %% length(th)) + 1
+    tot <- tot + sum(pts$pop[k] * (sqrt(dx^2 + dy^2) <= r[j])) }
+  tot / length(rr)
+}
+#' Angle (radians, clockwise) of true north from the projection's +y axis at a point.
+LCC_north <- function(lon, lat) {
+  p <- sf::st_coordinates(sf::st_transform(sf::st_sfc(sf::st_point(c(lon, lat)), sf::st_point(c(lon, lat + 0.01)), crs = 4326), LCC_PROJ))
+  atan2(p[2, 1] - p[1, 1], p[2, 2] - p[1, 2])
+}
