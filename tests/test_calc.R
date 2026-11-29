@@ -208,3 +208,14 @@ test_that("noise wall in octave bands: spectra add up to the published totals, a
   expect_true(all(diff(noise_abar_a(300, 3, 1.5, 15, c(4, 8, 12), NOISE_SPEC$gen$quiet)) > 0))
   expect_gte(noise_wall_density_bands(300, 3, 1.5, 15, 8), 10)
 })
+
+test_that("hard ground is louder than soft ground and follows ISO 9613-2 Table 3 with G = 0", {
+  expect_equal(noise_ground(100, 3, 1.5, "hard"), 3)                              # inside 30 (hs + hr) = 135 m: q = 0
+  expect_equal(noise_ground(1350, 3, 1.5, "hard"), 3 + 3 * 0.9)
+  d <- c(50, 200, 1000, 5000)
+  expect_true(all(noise_lp(100, d, 15, 1e-3, ground = "hard") > noise_lp(100, d, 15, 1e-3)))
+  expect_equal(noise_lp(100, d, 15, 1e-3), noise_lp(100, d, 15, 1e-3, ground = "soft"))
+  expect_true(noise_dist(110, 45, 15, 1e-3, ground = "hard") > noise_dist(110, 45, 15, 1e-3))
+  expect_equal(noise_abar(300, 3, 1.5, 15, 8, 500, "hard"), noise_barrier(300, 3, 1.5, 15, 8, 500))
+  expect_true(noise_abar_a(300, 3, 1.5, 15, 8, NOISE_SPEC$gen$central, "hard") >= noise_abar_a(300, 3, 1.5, 15, 8, NOISE_SPEC$gen$central))
+})

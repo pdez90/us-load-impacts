@@ -285,7 +285,18 @@ NOISE_REF_KW <- 2500
 NOISE_H <- c(gen = 3, cool = 15, rec = 1.5)              # source and receiver heights, m
 NOISE_ALPHA <- c(gen = 1.9e-3, cool = 1.0e-3)            # air absorption, dB/m (500 Hz and 250 Hz, 10 C, 70% RH)
 noise_lw_gen <- function(kw, lp7) lp7 + 20 * log10(7) + 8 + 10 * log10(kw / NOISE_REF_KW)   # sound power from the 7 m level
-noise_agr <- function(d, hs, hr = NOISE_H[["rec"]]) pmax(0, 4.8 - (2 * (hs + hr) / 2 / pmax(d, 1)) * (17 + 300 / pmax(d, 1)))   # ground attenuation, dB
+# Ground. "soft": porous ground (grass, fields, woods), ISO 9613-2's alternative A-weighted method (eq. 10), which takes
+# sound away. "hard": pavement, water, ice or packed ground (G = 0 in the general method, Table 3), which absorbs nothing
+# and reflects: A_gr = -3 - 3q in every band, q = 1 - 30 (hs + hr) / d beyond that distance and 0 inside it. Hard ground is
+# the cautious choice: it gives the highest levels the standard allows for flat ground.
+noise_agr <- function(d, hs, hr = NOISE_H[["rec"]], ground = "soft")                          # ground attenuation, dB (0 for hard ground: see noise_ground)
+  if (ground == "hard") 0 * d else pmax(0, 4.8 - (2 * (hs + hr) / 2 / pmax(d, 1)) * (17 + 300 / pmax(d, 1)))
+#' Net effect of the ground on the level, dB (positive raises the level): reflection less absorption.
+noise_ground <- function(d, hs, hr = NOISE_H[["rec"]], ground = "soft") {
+  d <- pmax(d, 1)
+  if (ground == "hard") 3 + 3 * pmax(0, 1 - 30 * (hs + hr) / d)
+  else 10 * log10(1 + (d^2 + (hs - hr)^2) / (d^2 + (hs + hr)^2)) - noise_agr(d, hs, hr)
+}
 #' Screening by a wall (ISO 9613-2, section 7.4, diffraction over the top edge of one thin barrier).
 #' d: source to listener (m, horizontal); dw: source to wall; H: wall height; freq: Hz. Returns D_z in dB (0 to 20).
 #' z is the extra distance sound travels over the top. A wall below the line of sight has z < 0 and gives little or nothing.
@@ -298,7 +309,8 @@ noise_barrier <- function(d, hs, hr, dw, H, freq, c0 = 343) {
   ifelse(ok & arg > 1, pmin(10 * log10(pmax(arg, 1)), 20), 0)
 }
 #' What the wall adds to the level calculation: ISO 9613-2 replaces ground attenuation with the wall when the wall is stronger.
-noise_abar <- function(d, hs, hr, dw, H, freq) pmax(0, noise_barrier(d, hs, hr, dw, H, freq) - noise_agr(d, hs, hr))
+#' Over hard ground nothing is subtracted and the ground reflection is kept, the cautious reading.
+noise_abar <- function(d, hs, hr, dw, H, freq, ground = "soft") pmax(0, noise_barrier(d, hs, hr, dw, H, freq) - noise_agr(d, hs, hr, ground))
 #' Surface density (kg/m2) a wall needs so that sound passing through it is 10 dB below sound passing over it
 #' (field-incidence mass law, TL = 20 log10(m f) - 47), never less than ISO 9613-2's 10 kg/m2.
 noise_wall_density <- function(dz, freq) pmax(10, 10^((dz + 10 + 47) / 20) / freq)
@@ -323,27 +335,25 @@ noise_spec <- function(kind, case) { s <- NOISE_SPEC[[kind]]; if (case %in% name
 #' Reduction in the A-weighted level from a wall, with the barrier applied in each octave band (ISO 9613-2) to a source
 #' spectrum `spec` (A-weighted band levels; only their differences matter). The spectrum at the listener allows for air
 #' absorption, which removes high frequencies with distance and so lowers what a wall can do far away.
-noise_abar_a <- function(d, hs, hr, dw, H, spec) {
+noise_abar_a <- function(d, hs, hr, dw, H, spec, ground = "soft") {
   n <- max(length(d), length(H)); d <- rep_len(d, n); H <- rep_len(H, n)
   w <- sapply(seq_along(NOISE_BANDS), function(i) 10^((spec[i] - NOISE_ALPHA_BAND[i] * d / 1000) / 10))
-  a <- sapply(seq_along(NOISE_BANDS), function(i) noise_abar(d, hs, hr, dw, H, NOISE_BANDS[i]))
+  a <- sapply(seq_along(NOISE_BANDS), function(i) noise_abar(d, hs, hr, dw, H, NOISE_BANDS[i], ground))
   w <- matrix(w, nrow = n); a <- matrix(a, nrow = n)
   pmax(0, -10 * log10(rowSums(w * 10^(-a / 10)) / rowSums(w)))
 }
 #' Heaviest requirement over the bands: weight per m2 so that sound through the wall is 10 dB below sound over it in every band.
 noise_wall_density_bands <- function(d, hs, hr, dw, H) max(noise_wall_density(noise_barrier(d, hs, hr, dw, H, NOISE_BANDS), NOISE_BANDS))
 WALL_MATERIAL <- c("Concrete (2,300 kg/m3)" = 2300, "Timber (600 kg/m3)" = 600, "Steel sheet (7,850 kg/m3)" = 7850)
-noise_lp <- function(lw, d, hs, alpha, hr = NOISE_H[["rec"]]) {                            # A-weighted level at d metres
+noise_lp <- function(lw, d, hs, alpha, hr = NOISE_H[["rec"]], ground = "soft") {          # A-weighted level at d metres
   d <- pmax(d, 1)
   adiv <- 20 * log10(d) + 11
-  agr <- noise_agr(d, hs, hr)
-  dom <- 10 * log10(1 + (d^2 + (hs - hr)^2) / (d^2 + (hs + hr)^2))
-  lw + dom - adiv - alpha * d - agr
+  lw + noise_ground(d, hs, hr, ground) - adiv - alpha * d
 }
-noise_dist <- function(lw, level, hs, alpha, hr = NOISE_H[["rec"]]) {                       # metres to fall to `level`
+noise_dist <- function(lw, level, hs, alpha, hr = NOISE_H[["rec"]], ground = "soft") {                       # metres to fall to `level`
   one <- function(w, h, a) {
     if (!is.finite(w)) return(NA_real_)
-    f <- function(d) noise_lp(w, d, h, a, hr) - level
+    f <- function(d) noise_lp(w, d, h, a, hr, ground) - level
     if (f(1) < 0) return(0)
     if (f(20000) > 0) return(20000)
     uniroot(f, c(1, 20000), tol = 0.5)$root
