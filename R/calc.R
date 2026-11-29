@@ -296,7 +296,7 @@ noise_agr <- function(d, hs, hr = NOISE_H[["rec"]], ground = "soft")            
 #' (0 hard, 1 porous) taken as the same near the source, in the middle and near the listener. Negative values are a gain.
 #' @return matrix, one row per distance, one column per band of NOISE_BANDS
 noise_agr_bands <- function(d, hs, hr, G) {
-  d <- pmax(d, 1); G <- min(max(G, 0), 1); k <- 1 - exp(-d / 50)
+  d <- pmax(d, 1); G <- pmin(pmax(G, 0), 1); k <- 1 - exp(-d / 50)                 # G: one value, or one per distance
   region <- function(h) cbind(-1.5,
     -1.5 + G * (1.5 + 3.0 * exp(-0.12 * (h - 5)^2) * k + 5.7 * exp(-0.09 * h^2) * (1 - exp(-2.8e-6 * d^2))),
     -1.5 + G * (1.5 + 8.6 * exp(-0.09 * h^2) * k),
@@ -446,6 +446,10 @@ circle_overlap <- function(D, r1, r2) {
 DEM_URL <- Sys.getenv("USLOAD_DEM_URL", unset = "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/%d/%d/%d.png")
 DEM_ZOOM <- 12
 .dem_cache <- new.env()
+http_raw <- function(u) {
+  con <- url(u, "rb", headers = c("User-Agent" = "us-load-impacts research app (github.com/pdez90/us-load-impacts)")); on.exit(close(con), add = TRUE)
+  out <- raw(); repeat { b <- readBin(con, "raw", 1e6); if (!length(b)) break; out <- c(out, b) }; out
+}
 dem_px <- function(lon, lat, z) { n <- 256 * 2^z; list(x = (lon + 180) / 360 * n, y = (1 - asinh(tan(lat * pi / 180)) / pi) / 2 * n) }
 dem_decode <- function(raw) { a <- png::readPNG(raw); (a[, , 1] * 255 * 256 + a[, , 2] * 255 + a[, , 3] * 255 / 256) - 32768 }
 dem_tile <- function(z, x, y, timeout = 8) {
@@ -453,8 +457,7 @@ dem_tile <- function(z, x, y, timeout = 8) {
   u <- sprintf(DEM_URL, z, x, y)
   raw <- if (grepl("^https?://", u)) {
     old <- options(timeout = timeout); on.exit(options(old), add = TRUE)
-    con <- url(u, "rb", headers = c("User-Agent" = "us-load-impacts research app (github.com/pdez90/us-load-impacts)")); on.exit(close(con), add = TRUE)
-    out <- raw(); repeat { b <- readBin(con, "raw", 1e6); if (!length(b)) break; out <- c(out, b) }; out
+    http_raw(u)
   } else readBin(u, "raw", file.size(u))
   m <- dem_decode(raw); stopifnot(all(dim(m) == 256))
   if (length(ls(.dem_cache)) > 200) rm(list = ls(.dem_cache), envir = .dem_cache)
@@ -526,4 +529,40 @@ noise_people_bg_dir <- function(pts, lon, lat, th, r) {
 LCC_north <- function(lon, lat) {
   p <- sf::st_coordinates(sf::st_transform(sf::st_sfc(sf::st_point(c(lon, lat)), sf::st_point(c(lon, lat + 0.01)), crs = 4326), LCC_PROJ))
   atan2(p[2, 1] - p[1, 1], p[2, 2] - p[1, 2])
+}
+
+# ---- Land cover for the noise screen ------------------------------------------------------------------------
+# USGS National Land Cover Database 2021 (30 m), read as a picture from the MRLC map service and turned back into
+# classes by its colours. G is the ground factor given to each class: 1 porous, 0 hard. These are judgements, set on
+# the cautious side: water, wetlands with standing water, bare rock and built-up land count as hard; lawns and parks
+# in developed areas as half; low-intensity development (20-49% paved) as a quarter. Colours not listed count as hard.
+NLCD_URL <- Sys.getenv("USLOAD_NLCD_URL", unset = paste0("https://www.mrlc.gov/geoserver/mrlc_display/NLCD_2021_Land_Cover_L48/wms?service=WMS&version=1.1.1",
+  "&request=GetMap&layers=NLCD_2021_Land_Cover_L48&styles=&srs=EPSG:4326&bbox=%s&width=%d&height=%d&format=image/png"))
+NLCD_CLASS <- data.frame(
+  code = c(11, 12, 21, 22, 23, 24, 31, 41, 42, 43, 52, 71, 81, 82, 90, 95),
+  hex = c("#476BA0", "#D1DDF9", "#DDC9C9", "#D89382", "#ED0000", "#AA0000", "#B2ADA3", "#68AA63", "#1C6330", "#B5C98E", "#CCBA7C", "#E2E2C1", "#DBD83D", "#AA7028", "#BAD8EA", "#70A3BA"),
+  label = c("Open water", "Ice and snow", "Developed, open space", "Developed, low intensity", "Developed, medium intensity", "Developed, high intensity", "Barren land",
+            "Deciduous forest", "Evergreen forest", "Mixed forest", "Shrub", "Grassland", "Pasture and hay", "Cultivated crops", "Woody wetlands", "Emergent wetlands"),
+  G = c(0, 0, 0.5, 0.25, 0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 0.5, 0))
+landcover_decode <- function(raw) {
+  a <- png::readPNG(raw); hex <- sprintf("#%02X%02X%02X", round(a[, , 1] * 255), round(a[, , 2] * 255), round(a[, , 3] * 255))
+  i <- match(hex, NLCD_CLASS$hex); G <- NLCD_CLASS$G[i]; G[is.na(G)] <- 0
+  list(G = matrix(G, nrow(a), ncol(a)), code = matrix(NLCD_CLASS$code[i], nrow(a), ncol(a)))
+}
+#' Land cover for `radius` metres around a point. Stops with an error if the map service does not answer with a picture.
+landcover_fetch <- function(lon, lat, radius = 5000, px = 360, timeout = 10) {
+  dy <- radius / 111320; dx <- dy / cos(lat * pi / 180); bb <- c(lon - dx, lat - dy, lon + dx, lat + dy)
+  raw <- if (grepl("^https?://", NLCD_URL)) { old <- options(timeout = timeout); on.exit(options(old), add = TRUE)
+    http_raw(sprintf(NLCD_URL, paste(sprintf("%.5f", bb), collapse = ","), px, px)) } else readBin(NLCD_URL, "raw", file.size(NLCD_URL))
+  c(landcover_decode(raw), list(west = bb[1], south = bb[2], east = bb[3], north = bb[4]))
+}
+landcover_at <- function(lc, lon, lat, what = "G") {
+  m <- lc[[what]]; col <- pmin(pmax(ceiling((lon - lc$west) / (lc$east - lc$west) * ncol(m)), 1), ncol(m))
+  row <- pmin(pmax(ceiling((lc$north - lat) / (lc$north - lc$south) * nrow(m)), 1), nrow(m)); m[cbind(as.vector(row), as.vector(col))]
+}
+#' Ground factor for each direction and distance: the average of G along the path from the site out to that distance.
+landcover_profiles <- function(lc, lon, lat, d = TERRAIN_D, n_dir = 36) {
+  th <- (seq_len(n_dir) - 1) * 2 * pi / n_dir; w <- diff(c(0, d))
+  G <- t(sapply(th, function(t) { g <- landcover_at(lc, lon + d * sin(t) / (111320 * cos(lat * pi / 180)), lat + d * cos(t) / 111320); cumsum(g * w) / cumsum(w) }))
+  list(G = G, th = th, d = d)
 }

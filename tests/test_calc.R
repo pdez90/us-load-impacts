@@ -271,3 +271,18 @@ test_that("people inside a shape by direction agree with the circle when every r
   expect_equal(noise_people_bg_dir(east, -77.5, 39, th, ifelse(abs(th - pi / 2) < 0.5, 3000, 0)), 100)
   expect_equal(noise_people_bg_dir(east, -77.5, 39, th, ifelse(abs(th - 3 * pi / 2) < 0.5, 3000, 0)), 0)
 })
+
+test_that("land cover: colours decode to classes, and the path average follows the map", {
+  skip_if_not_installed("png")
+  hexrgb <- function(h) strtoi(c(substr(h, 2, 3), substr(h, 4, 5), substr(h, 6, 7)), 16) / 255
+  a <- array(0, c(100, 100, 3)); west <- hexrgb("#68AA63"); east <- hexrgb("#ED0000")           # forest in the west half, built-up in the east
+  for (k in 1:3) { a[, 1:50, k] <- west[k]; a[, 51:100, k] <- east[k] }
+  f <- tempfile(fileext = ".png"); png::writePNG(a, f)
+  lc <- c(landcover_decode(readBin(f, "raw", file.size(f))), list(west = -77.6, south = 38.9, east = -77.4, north = 39.1))
+  expect_equal(unique(as.vector(lc$code)), c(41, 23)); expect_equal(landcover_at(lc, c(-77.55, -77.45), 39), c(1, 0))
+  pr <- landcover_profiles(lc, -77.5001, 39, n_dir = 4)                             # just inside the forest; east is bearing 90
+  expect_true(all(pr$G[4, ] == 1)); expect_true(all(pr$G[2, -1] < 0.1)); expect_true(all(pr$G >= 0 & pr$G <= 1))
+  expect_equal(noise_agr_bands(c(200, 800), 3, 1.5, c(0, 1))[1, ], noise_agr_bands(200, 3, 1.5, 0)[1, ])
+  expect_equal(noise_agr_bands(c(200, 800), 3, 1.5, c(0, 1))[2, ], noise_agr_bands(800, 3, 1.5, 1)[1, ])
+  expect_true(all(NLCD_CLASS$G >= 0 & NLCD_CLASS$G <= 1)); expect_false(any(duplicated(NLCD_CLASS$hex)))
+})
