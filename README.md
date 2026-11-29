@@ -12,7 +12,6 @@ for four supply options: the regional grid's average mix, its non-baseload mix (
 
 - **Start here**: what the tool does in plain language, how to read each number, and what it cannot tell you.
 - **Explore a site**: one load at one place, with every setting open.
-- **Compare sites**: the same load at two to four places, side by side, each measure in its own units and no combined score.
 - **Noise at a site**, **Virginia data centers**, and the comparisons with **Guidi et al. (2026)** and **Chen et al. (2026)**.
 
 ## Status
